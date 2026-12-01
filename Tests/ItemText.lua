@@ -138,6 +138,7 @@ end)
 Test("Quest and item activation share scheduling and cancellation", function()
     local test = Harness(true, 2)
     test.environment.GetQuestID = function() return 42 end
+    test.addon.UI.TalkingHead = { PreparePortrait = function() end }
     local chunk = assert(LoadFile("UI/QuestIntegration.lua"))
     setfenv(chunk, test.environment)
     chunk("OutLoud", test.addon)

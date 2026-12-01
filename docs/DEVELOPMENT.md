@@ -12,7 +12,7 @@ contains only the verified export. No generator application was accessed or chan
 | Client | Authoritative version and TOC input | Packaged TOC | SavedVariables | Target interface |
 | --- | --- | --- | --- | --- |
 | Forever | `OutLoud_Forever.toc` | `OutLoud_Forever.toc` | `OutLoudDB` | `16001` (1.60.1) |
-| Retail | `OutLoud_Mainline.toc` | `OutLoud_Mainline.toc` | `OutLoudRetailDB` | `120105` (12.1.5) |
+| Retail | `OutLoud_Mainline.toc` | `OutLoud_Mainline.toc` | `OutLoudRetailDB` | `120107` (12.1.7) |
 
 Each TOC's `## Version` is its client's single authoritative addon version source;
 both initial public versions are 0.1.0. Change only the selected TOC's version when
@@ -45,10 +45,11 @@ python tools/package.py --client Forever
 python tools/package.py --client Retail
 ```
 
-The default command produces `dist/OutLoud-Forever-0.1.0.zip` and
-`dist/OutLoud-Retail-0.1.0.zip`, plus a `.manifest.json` beside each ZIP. Every archive
+With both TOCs at 0.1.4, the default command produces
+`dist/OutLoud-Forever-0.1.4.zip` and `dist/OutLoud-Retail-0.1.4.zip`, plus a
+`.manifest.json` beside each ZIP. Every archive
 contains only the `OutLoud/` directory with its selected TOC, required client files,
-shared runtime/UI resources, diagnostics, README, and `assets/OutLoud-64.png`.
+shared runtime/UI resources, diagnostics, README, MIT license, and `assets/OutLoud-64.png`.
 Both TOCs reference this icon through `IconTexture`. Tests, development reference
 exports, tools, Git files, and the other client's files are excluded. File selection
 is an explicit TOC allowlist, with recursive XML Script/Include dependency handling
@@ -63,19 +64,19 @@ identical ZIP bytes; the build serializes twice and compares. Each external mani
 records archive/file SHA-256 hashes, version, proposed tag, TOC, and classification.
 It is a local audit artifact, not an upload API request. `dist/` is Git-ignored.
 
-On 2026-10-17, CurseForge's own project pages showed **Forever / 1.60.1** on
-[ForeverForge](https://www.curseforge.com/wow/addons/foreverforge) and
-**Retail / 12.1.5** on
-[Deadly Boss Mods](https://www.curseforge.com/wow/addons/deadly-boss-mods).
-The latter page lists both Retail and Forever files on one project, establishing
-that separate client files can share a project. Upload the two ZIPs independently
-to the same Out Loud project and select only each build's matching flavor/game
-version. Do not classify Forever as Classic Era merely because its interface starts
-with 1. These display classifications are recorded by the packager; no unverified
-`wow_forever` upload identifier or numeric version ID is invented. The authenticated
-version API returned HTTP 401 during inspection, so API IDs remain unverified and
-are unnecessary for manual uploads. Recheck available versions before publishing.
+On 2026-12-01, CurseForge listed **Forever / 1.60.1** on
+[ForeverForge](https://www.curseforge.com/wow/addons/foreverforge/files/all) and
+**Retail / 12.1.7** on
+[DBM - Warlords of Draenor](https://www.curseforge.com/wow/addons/deadly-boss-mods-wod/files/all).
+The [DBM-Core file catalog](https://www.curseforge.com/wow/addons/deadly-boss-mods/files/all)
+contains both client flavors on a single project. Upload each ZIP independently
+to the Out Loud project with its matching flavor and game version. Recheck the
+catalog before future uploads. These are display classifications for manual uploads.
 No upload, publication, tag, deployment, or SAPI registration is automated.
+
+For an approved GitHub release, use the matching client-specific annotated tag
+and attach that client's ZIP and SHA-256 manifest. The changelog source is in
+`docs/releases/`.
 
 Files added for the dual-client implementation:
 
@@ -401,8 +402,19 @@ request or accepting a bookmark for that index. Completion follows the last
 nonempty speech sentence, including when a trailing separator-only sentence was
 skipped. Entirely empty sanitized input returns `false, "invalid-text"` before
 starting a session, preserving the existing invalid-input cancellation policy.
-The shared narration coordinator hides Talking Head and clears loading when
-submission is rejected. The controller adds no synthetic progress bookmarks or
+Talking Head and TTS use the same `BuildSpeechChunks` output. Within a paragraph,
+a run of sentences of 15 UTF-8 characters or fewer attaches to the next sentence,
+even when the run itself exceeds 15. A trailing run joins the preceding unit
+when possible. These short-utterance joins can exceed the normal limit. Normal
+packing accepts original sentences of at most 120 characters and joins units up
+to 150 characters, including spaces and brackets. Punctuation and explicit line
+breaks inside angle brackets follow the same rules as the surrounding dialogue.
+Long individual sentences stay whole.
+
+The shared narration coordinator clears the current presentation through normal
+STOP when submission is rejected or raises a Lua error. A failed submission
+can close only the request and presentation transition that started it.
+The controller adds no synthetic progress bookmarks or
 speech timers; Narration submits immediately at Talking Head opening start.
 
 The controller's existing event frame also handles `PLAYER_LOGOUT`, including
@@ -429,14 +441,13 @@ receives the normalized active sentence and its index. An ownership bookmark sen
 0 once per active text. Callback errors are caught and printed in red.
 Speech payloads always retain the existing ownership-only format, including when
 the display callback is supplied.
-`TTS:SplitSentences(text)` exposes the same splitter used by streaming, so Talking
-Head can prepare exactly the first sentence before its entrance animation.
-The display keeps the original brackets; sanitization still runs only on each
-completed segment's speech copy. Closing `>` therefore stays with its passage,
-not a bracket-only or unrelated following segment. Inline spans without sentence
-punctuation retain the surrounding sentence; unmatched brackets use ordinary
-punctuation splitting. No numeric segment-length cap exists in the current
-splitter: long passages remain lossless and use the existing scrollable display.
+`TTS:SplitSentences(text)` supplies punctuation boundaries to the shared chunk
+builder. A closing `>` immediately after sentence punctuation stays with that
+sentence. Delimiter-only lines attach to nearby display text without producing
+a separate spoken chunk. Talking Head prepares the first chunk before entrance.
+Each speech copy is sanitized separately, so a bracketed passage can span chunks
+while each display chunk keeps its original delimiters. A long individual
+sentence uses the existing scrollable display.
 Standalone long-text checks do not establish native TTS size limits or playback.
 
 Word-level `OUTLOUD:PROGRESS` bookmarks were removed after the user reported
@@ -679,16 +690,14 @@ authorizing its removal. Controller-owned evidence and native safeguards remain
 separate from diagnostic formatting and must be preserved.
 
 `_G.OutLoud.GetTTSReport()` returns the complete report as one string. In Toolbox
-Lua Console, run this standalone script to open its existing export dialog directly:
+Console, run:
 
 ```lua
-Toolbox.UI.ExportDialog:Show("Out Loud TTS report", _G.OutLoud.GetTTSReport(), 900, 650)
+return _G.OutLoud.GetTTSReport()
 ```
 
-Alternatively, `return _G.OutLoud.GetTTSReport()` returns one Console result for
-the Console's EXPORT TEXT action. Neither approach prints report lines to chat.
-The export call was checked against local Toolbox source; its live rendering
-requires a client check.
+Click **EXPORT TEXT** and press **Ctrl+C**. Toolbox selects the full export
+automatically. The **SELECT ALL** button restores the selection if needed.
 
 For manual verification after `/reload`, use Pocket TTS in Split with at least
 three sentences. Check normal sentence transitions and completion, close while B
@@ -836,15 +845,17 @@ The chosen model unit, title, and unchanged dialogue enter the same presentation
 local accepted = OutLoud.Narration:Speak(speakerUnit, text, voiceID, displayTitle)
 ```
 
-The existing Talking Head singleton is under `OutLoud.UI.TalkingHead`, not a
-separate `OutLoud.TalkingHead`. `Narration:Speak(unit, text, voiceID, displayTitle,
-diagnosticSource, modelFileID, onRequestEnded, sourceOwner)` captures speaker
-name/faction at acceptance. The optional source owner is the integration singleton,
+The Talking Head singleton is `OutLoud.UI.TalkingHead`.
+`Narration:Speak(unit, text, voiceID, displayTitle, diagnosticSource, modelFileID,
+onRequestEnded, sourceOwner, automatic, portrait)` uses the dialogue's prepared
+portrait for NPC requests. When no portrait is supplied, it captures the
+speaker name and faction at acceptance. The optional source owner is the integration singleton,
 independent of the diagnostic label and the request/presentation ownership token.
-Quest/Gossip pass the speaking UnitToken and already-resolved model FileDataID.
-The UnitToken drives the portrait; FileDataID remains voice-resolution metadata. `TalkingHead:Show(speaker, text, onOpening)`
-receives captured narration data and prepares its first normalized sentence. Omitting
-the narration title captures `UnitName(unit)` at request time.
+Quest/Gossip pass the speaking UnitToken and resolved model FileDataID. The
+prepared portrait is bound to the NPC at dialogue capture. FileDataID supplies
+voice-resolution metadata and checks the prepared model before reuse.
+`TalkingHead:Show(speaker, text, onOpening)` uses the captured data and prepares
+the first shared speech chunk.
 Quest narration passes an empty override if its title is missing, which displays
 `"Quest"` instead of a previous title or a unit name. The title is set once per
 request; loading, opening, sentence transitions and submission never reread quest UI state.
@@ -903,8 +914,8 @@ closing, opening or submission. Request-time integration guards remain required.
    `Opened`, and no prior submission. It never queries quest selection, description,
    gossip, unit availability or voice configuration. There is no submission timer.
 5. `MainFrame.TalkingHeadsInAnim.OnFinished` only sets `Opened` and applies the
-   latest text progress received during opening. It never submits TTS. Entrance
-   visuals/durations remain unchanged (the main group ends at 1.75 seconds).
+   latest text progress received during opening. The main group ends at
+   1.00 second. The exit takes 0.50 seconds. Opening start still submits TTS.
 
 Each entrance/exit callback captures a transition identity and checks its phase.
 Consumed/interrupted callbacks are cleared; even retained obsolete callbacks
@@ -935,42 +946,60 @@ alone. Navigation itself never creates a new narration request.
 
 #### Shared NPC portrait rendering
 
-Both clients use the same `PlayerModel:SetUnit` portrait path. Quest narration
-supplies `questnpc`, gossip supplies `npc`, and player narration retains
-`SetUnit("player")`. Each opening clears the old model, restores its shown state,
-and explicitly binds the new speaker before the root is shown. If an NPC token
-is unavailable at opening, the cleared portrait is hidden; a subsequent valid
-speaker restores it before rebinding. This does not cancel captured narration.
+Previously, Quest and Gossip bound the inspection model at activation and
+Talking Head bound a single portrait model at presentation opening. A delay or
+an outgoing animation could outlast the original NPC token.
 
-The user verified in both Forever and Retail that `SetModel(FileDataID)` loses the
-complete NPC appearance, `SetUnit("npc")` renders the fully textured NPC, a call
-under a hidden parent can return false yet load when the parent becomes visible,
-and NPC -> Player -> NPC works on one PlayerModel. Consequently portrait rendering
-never uses FileDataID and ignores the initial `SetUnit` return value. No GUID
-ownership checks, model-load callbacks, alternate model APIs, retries, or narration
-delays are added. Idle animation, portrait zoom, and opening/closing sequencing
-are unchanged.
+Quest captures `questnpc` in the matching QuestFrame event post-hook, including
+with Auto Play off. It associates the unit, name, faction and prepared model with
+the quest ID, stage and text. Gossip captures `npc` when its existing refresh
+hooks observe readable dialogue and associates the preparation with that
+dialogue's text and speaker name.
 
-NPC inspection remains separate: it still uses `SetUnit(unit)` and
-`GetModelFileID()` for client-specific voice-family selection. Generated mappings,
-runtime gender, Player Narrator fallback, and settings are unchanged. FileDataID
-remains captured request metadata, not an appearance snapshot.
+Talking Head reuses two PlayerModels. The spare stays shown at zero alpha under
+`UIParent` and binds immediately with `SetUnit(unit)`. At manual or automatic
+activation, the separate NPC inspection path still resolves the voice using
+`GetModelFileID()` and `UnitSex(unit)`. The source forwards its prepared portrait
+when the dialogue, name and model ID still match. Single Voice and player fallback
+continue to use `SetUnit("player")` at opening.
 
-`Tests/TalkingHead.lua` checks the shared portrait source contract without loading
-production modules or supplying mocked WoW APIs. Run from the addon root:
+The visible slot stays attached to the original portrait area until exit ends.
+It then returns to zero alpha. At the next opening, the current request can
+promote its prepared slot by reparenting it to the portrait area, with the
+existing idle pose and zoom. Opening does not look up or bind an NPC token.
+An invalidated, absent or unready prepared model leaves the portrait area blank.
+TTS starts with opening and does not wait for the model. A newer capture can
+reuse the spare while an older narration is queued for opening, in which case
+the older narration can proceed with a blank portrait.
+
+The dialogue releases its ownership on replacement or source closure. Accepted
+narration holds its own reference until STOP, replacement or completion. With
+Auto Close off, an accepted portrait can survive source closure as long as
+the client retains its model and the slot is still owned by that request.
+
+Earlier user checks in Forever and Retail showed that `SetUnit("npc")` renders
+the complete appearance and binding under a hidden parent can defer loading.
+FileDataID is a metadata check and cannot reconstruct appearance. The local
+Blizzard reference includes `SetKeepModelOnHide` and `OnModelLoaded`. It does
+not establish that a unit-bound appearance survives token loss, or that a native
+load notification identifies the binding that requested it. The shared path
+keeps the staged models shown and uses neither API. Lua ownership prevents an old
+capture from promoting a reused slot. Native retention, late loads and token
+rebinding to the same FileDataID still require checks in both clients. Gossip
+refresh can distinguish a new frame lifetime, text or name, but cannot distinguish
+different NPCs with the same name and text inside one uninterrupted frame lifetime.
+
+`Tests/TalkingHead.lua` checks source contracts and slot ownership with call
+recorders. Run from the addon root:
 
 ```sh
 lua Tests/TalkingHead.lua
 ```
 
-For this update, targeted static source checks and Lua 5.1 compilation passed;
-no standalone mock suites or in-game tests were run. The API behavior above is
-user-reported in-game evidence, not verification of this integrated revision.
-If a token disappears during closing, the portrait is hidden at the next opening.
-If it is reassigned, it can render the new occupant: captured text/name/voice do
-not freeze the live unit's appearance. Loading timing and later token changes
-during a presentation remain runtime uncertainties; no identity tracking or
-model readiness gate is introduced.
+Also check preparation while the presentation root is hidden, the portrait's
+position and opacity after reparenting, and repeated swaps during a running exit
+animation. Standalone checks exercise addon ownership and do not establish native
+rendering or retention.
 
 Logical source walkthrough for this revision (not executed tests):
 
@@ -1275,7 +1304,8 @@ button visibility:
 These events were verified in-game by the user. The local shared
 `Mainline/QuestFrame.lua` registers them and shows their corresponding panels;
 the panels' `OnShow` handlers hide the previous panels before the post-hook runs.
-When enabled, the event hook calls `ScheduleAutoNarration(event)`. A zero delay
+The event hook calls `ScheduleAutoNarration(event)` to capture the dialogue and
+prepare the portrait, including with Auto Play off. When Auto Play is enabled, a zero delay
 calls `StartCurrentNarration()` immediately; other values create one cancellable
 `C_Timer.NewTimer()` through the shared Narration activation helper, with the
 request still held in `QuestIntegration.PendingAutoNarration`. The request
@@ -1530,39 +1560,40 @@ and internal text anchors follow the Blizzard reference. Player portraits keep
 through the shared `SetUnit` path described above.
 
 The root stays at alpha 1. The common text/scrollbar parent resets to alpha 0.
-Other animated regions reset to alpha 0.01, including the
-portrait backdrop, which now belongs to the model as in Blizzard's hierarchy.
+Other animated regions reset to alpha 0.01. The portrait backdrop belongs to
+the animated portrait container, which hosts the active PlayerModel.
 `Fadein` and `TalkingHeadsInAnim` use these timings in seconds:
 
 | Element | Start delay | Fade duration |
 | --- | --- | --- |
-| Portrait frame, model, model backdrop | 0 | 0.75 |
-| Text background | 0.4 | 0.75 |
-| Name | 0.5 | 0.25 |
-| Dialogue text and scrollbar | 0.75 | 0.25 |
-| Close button | 0.75 | 0.75 |
+| Portrait frame, model, model backdrop | 0 | 0.428571 |
+| Text background | 0.228571 | 0.428571 |
+| Name | 0.285714 | 0.142857 |
+| Dialogue text and scrollbar | 0.428571 | 0.142857 |
+| Close button | 0.428571 | 0.428571 |
 
-The name/text delays encode the offsets from Blizzard's `FadeinFrames()` timers
-directly in animation groups, so stopping a group cancels pending fades too.
+Entrance timings use the original order and a common factor of 4/7. The name
+and text offsets remain native animation delays, so stopping a group cancels its
+pending fades.
 All animations use order 1 and retain Blizzard's `setToFinalAlpha` behavior.
-Decorative alpha peaks at 0.7 and returns to 0:
+Decorative alpha peaks at 0.7 and returns to 0. The timings below are start
+delay plus duration, in seconds.
 
-- Top glow: starts at 0.15, fades in over 0.25 and out at 0.4 over 0.5;
-  horizontal scale grows from 0.25 to 1.5 over 0.25.
-- Side glows: start at 0.35, fade in over 0.25, translate down 10 units over
-  0.8, and scale vertically from 0.5 to 1.6 over 0.7 with a top origin.
-  Left fades out at 0.85 and right at 0.95, each over 0.25.
-- Name sheen: starts at 0.5, fades in over 0.5 and out at 1 over 0.5;
-  horizontal scale grows from 0.25 to 1 over 0.25 with a left origin.
-- Text sheen: starts at 0.75, fades in over 0.5 and out at 1.25 over 0.5;
-  the same scale animation lasts 0.25 with a left origin.
+| Effect | Fade in | Fade out | Other tracks |
+| --- | --- | --- | --- |
+| Top glow | 0.085714 + 0.142857 | 0.228571 + 0.285714 | Scale 0.085714 + 0.142857 |
+| Left glow | 0.20 + 0.142857 | 0.485714 + 0.142857 | Translation 0.20 + 0.457143, scale 0.20 + 0.40 |
+| Right glow | 0.20 + 0.142857 | 0.542857 + 0.142857 | Translation 0.20 + 0.457143, scale 0.20 + 0.40 |
+| Name sheen | 0.285714 + 0.285714 | 0.571429 + 0.285714 | Scale 0.285714 + 0.142857 |
+| Text sheen | 0.428571 + 0.285714 | 0.714286 + 0.285714 | Scale 0.428571 + 0.142857 |
 
 `Hide()` stops entrance effects and runs the five Blizzard-style `Close` groups,
 which fade the model/backdrop, portrait, background, name, text/scrollbar, and close
-button over one second. The text/scrollbar exit starts from its current opacity,
+button over 0.50 seconds. The text/scrollbar exit starts from its current opacity,
 including when opening or a sentence fade is interrupted. The main close group's completion hides the root.
 Repeated Hide calls keep the running exit. Show only runs in `Closed`, resets
-alpha and animation transforms, prepares the NPC/text, and starts a fresh entrance.
+alpha and animation transforms, promotes the prepared portrait, prepares the text,
+and starts a fresh entrance.
 Opening start submits speech immediately; entrance completion only changes
 visual state and applies any buffered text progress.
 Unused name/text `Fadeout` groups have been removed; Out Loud does not perform
@@ -1597,7 +1628,7 @@ local alpha 1 and the common parent resets to 0 before opening, avoiding compoun
 opacity. The text sheen anchors to
 the fixed viewport, so it does not move with the scroll content.
 
-Talking Head prepares the first sentence using `TTS:SplitSentences()` before
+Talking Head prepares the first chunk using `TTS:BuildSpeechChunks()` before
 the entrance.
 The shared Narration coordinator forwards the fifth TTS callback only while its
 request and presentation transition still own the display. Talking Head buffers

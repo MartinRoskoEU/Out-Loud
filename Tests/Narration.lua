@@ -20,7 +20,10 @@ local function Harness()
         test.presentations[#test.presentations + 1] = { speaker, text, onOpening }
         return true
     end
-    function head:Hide() test.hidden = test.hidden + 1 end
+    function head:Hide()
+        test.hidden = test.hidden + 1
+        test.loading = false
+    end
     function head:SetLoading(value) test.loading = value end
     function head:OnTextProgress(text) test.progress = text end
     function head:FinishTextPlayback(reason) test.finished = reason end
@@ -122,11 +125,36 @@ Test("Presentation callbacks remain guarded after immediate submission", functio
     call[5]("First.", 1, 0)
     Equal(test.progress, "First.")
     test.narration.Narration = {}
+    test.loading = true
+    call[4]()
     call[3]("finished")
     call[5]("Stale.", 2, 0)
     Equal(test.progress, "First.")
     Equal(test.hidden, 0)
     Equal(test.finished, nil)
+    Equal(test.loading, true, "Stale playback cannot clear the current spinner")
+end)
+
+Test("Unexpected submission errors only clean up their own presentation", function()
+    for _, replace in ipairs({ false, true }) do
+        local test = Harness()
+        local transition, newer = {}, {}
+        test.head.State, test.head.Transition = "Opening", transition
+        test.loading = true
+        test.onSpeak = function()
+            if replace then
+                test.narration.Narration = newer
+                test.head.Transition = {}
+            end
+            error("Unexpected submission error")
+        end
+        test.narration:Submit(test.request, transition)
+        Equal(test.narration.Submitting, nil, "Restore submission bookkeeping")
+        Equal(test.errors, 1)
+        Equal(test.narration.Narration, replace and newer or nil)
+        Equal(test.hidden, replace and 0 or 1)
+        Equal(test.loading, replace)
+    end
 end)
 
 Test("Request completion notifies once after presentation cleanup", function()

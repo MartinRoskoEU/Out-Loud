@@ -14,8 +14,14 @@ environment.UnitExists = function() return true end
 environment.UnitName = function() return "Supplied speaker" end
 environment.UnitSex = function(unit) return unit == "player" and 2 or sex end
 environment.UnitRace = function() return race, race, 1 end
-environment.OutLoudDB = { voices = { HUMAN = { [2] = 7 } }, speechRate = 3 }
-environment.OutLoudRetailDB = { voices = { HUMAN = { [2] = 8 }, RETIRED = { [3] = 9 } } }
+environment.OutLoudDB = {
+    voices = { HUMAN = { [2] = { name = "Microsoft David", voiceID = 7 }, [3] = 0 } },
+    speechRate = 3,
+}
+environment.OutLoudRetailDB = {
+    voices = { HUMAN = { [2] = { name = "Microsoft Mark", voiceID = 8 }, [3] = 12 },
+        RETIRED = { [3] = { name = "Microsoft Zira", voiceID = 9 } } },
+}
 local foreverDB, retailDB = environment.OutLoudDB, environment.OutLoudRetailDB
 local function Load(path, addon)
     local chunk = assert(LoadFile(path))
@@ -24,8 +30,9 @@ local function Load(path, addon)
 end
 
 for _, client in ipairs({ "Forever", "Retail" }) do
-    local addon = { TTS = { GetVoices = function()
-        return { { voiceID = 7 }, { voiceID = 8 }, { voiceID = 9 } }
+    local addon = { TTS = { VoicesReady = true, GetVoices = function()
+        return { { name = "Microsoft David", voiceID = 7 }, { name = "Microsoft Mark", voiceID = 8 },
+            { name = "Microsoft Zira", voiceID = 9 } }
     end } }
     for _, path in ipairs({ "Core/Namespace.lua", "Clients/" .. client .. "/Config.lua",
         "Core/Client.lua", "Clients/" .. client .. "/VoiceMappings.lua",
@@ -48,7 +55,18 @@ for _, client in ipairs({ "Forever", "Retail" }) do
     Equal(addon.Database:GetVoice("HUMAN", 2), client == "Forever" and 7 or 8)
     Equal(environment.OutLoudDB, foreverDB, "Forever table is never replaced")
     Equal(environment.OutLoudRetailDB, retailDB, "Retail table is never replaced")
-    Equal(retailDB.voices.RETIRED[3], 9, "Unavailable family values retained")
+    Equal(retailDB.voices.RETIRED[3].name, "Microsoft Zira", "Unavailable family name retained")
+    Equal(retailDB.voices.RETIRED[3].voiceID, 9, "Unavailable family ID retained")
+    Equal(addon.Database:GetVoice("HUMAN", 3), nil, "Legacy voice is no longer active")
+    Equal(addon.DB.voices.HUMAN[3], nil, "Legacy voice leaves the active table")
+    Equal(addon.DB.legacyVoiceIDs.HUMAN[3], client == "Forever" and 0 or 12,
+        "Legacy ID is archived in the selected client profile")
+    if client == "Forever" then
+        Equal(retailDB.legacyVoiceIDs, nil, "Forever cannot migrate Retail assignments")
+        Equal(retailDB.voices.HUMAN[3], 12, "Unloaded Retail assignment remains untouched")
+    else
+        Equal(foreverDB.legacyVoiceIDs.HUMAN[3], 0, "Retail cannot overwrite the Forever backup")
+    end
     local model = { GetModelFileID = function() return modelID end }
     sex, race = 2, "Human"
     for _, id in ipairs({ 1000764, 1011653 }) do
@@ -82,29 +100,28 @@ for _, client in ipairs({ "Forever", "Retail" }) do
         CancelAutoNarration = function() end,
         Speak = function(_, unit, text, voice) captured = { unit, text, voice }; return true end,
     }
+    local function CheckFallback(integration, message)
+        captured = nil
+        integration:SpeakCurrentText()
+        assert(captured, message .. ": no narration request")
+        Equal(captured[1], "player", message)
+        Equal(captured[2], "Supplied dialogue.")
+        Equal(captured[3], client == "Forever" and 7 or 8)
+    end
     modelID = client == "Retail" and 1000764 or 999999
-    quest:SpeakCurrentText()
-    Equal(captured[1], "player", "Unknown NPC uses existing Player Narrator fallback")
-    Equal(captured[2], "Supplied dialogue.")
-    Equal(captured[3], client == "Forever" and 7 or 8)
+    CheckFallback(quest, "Unknown NPC uses the player fallback")
     modelID, sex = 959310, 1
     local voice, info = selection:Resolve("questnpc", model)
     Equal(voice, nil)
     Equal(info.reason, "unknown-sex", "Unknown gender remains unresolved")
-    quest:SpeakCurrentText()
-    Equal(captured[1], "player", "Unknown NPC gender uses existing Player Narrator fallback")
-    Equal(captured[3], client == "Forever" and 7 or 8)
+    CheckFallback(quest, "Unknown NPC gender uses the player fallback")
     modelID, sex = 0, 2
-    quest:SpeakCurrentText()
-    Equal(captured[1], "player", "An inspection result that is not ready keeps the existing player fallback")
-    Equal(captured[3], client == "Forever" and 7 or 8)
+    CheckFallback(quest, "An inspection result that is not ready uses the player fallback")
     local gossip = addon.UI.GossipIntegration
     gossip.GetCurrentText = quest.GetCurrentText
     for _, inputs in ipairs({ { 999999, 2 }, { 959310, 1 }, { 0, 2 } }) do
         modelID, sex = inputs[1], inputs[2]
-        gossip:SpeakCurrentText()
-        Equal(captured[1], "player", "Gossip preserves unknown-model/sex fallback")
-        Equal(captured[3], client == "Forever" and 7 or 8)
+        CheckFallback(gossip, "Gossip preserves the player fallback for unresolved NPCs")
     end
     Equal(foreverDB.speechRate, 3, "Retail never changes Forever preferences")
 
@@ -132,7 +149,8 @@ for _, client in ipairs({ "Forever", "Retail" }) do
         addon.Database.Initialized = false
         addon.Database:Initialize()
         assert(addon.DB ~= foreverDB and addon.DB ~= retailDB, "A new Retail profile must be independent")
-        Equal(addon.Database:GetVoice("HUMAN", 2), nil, "Retail never imports Forever voice IDs")
+        Equal(addon.Database:GetVoice("HUMAN", 2), nil, "Retail never imports Forever assignments")
+        Equal(addon.DB.legacyVoiceIDs, nil, "Retail never imports Forever legacy IDs")
         Equal(environment.OutLoudDB, foreverDB)
     end
 end

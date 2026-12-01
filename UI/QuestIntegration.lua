@@ -109,31 +109,43 @@ function QuestIntegration:CancelPendingAutoNarration()
     OutLoud.Narration:CancelAutoNarration(self)
 end
 
+function QuestIntegration:ForgetDialogue()
+    local dialogue = self.Dialogue
+    self.Dialogue = nil
+    if dialogue and dialogue.portrait then
+        OutLoud.UI.TalkingHead:ReleaseDialoguePortrait(dialogue.portrait)
+    end
+end
+
 function QuestIntegration:OnHidden()
     -- Panel/stage changes are not closure of the containing quest dialogue.
     if self.Frame:IsShown() then return end
+    self:ForgetDialogue()
     OutLoud.Narration:CloseSource(self, "quest-closed")
     self:UpdateButtonVisibility()
 end
 
-function QuestIntegration:IsAutoNarrationCurrent(request)
-    -- This guards activation before capture, never an accepted narration snapshot.
-    if not OutLoud.Database:GetAutoPlay(self.SettingsSource) or GetQuestID() ~= request.questID then
-        return false
-    end
+function QuestIntegration:IsDialogueCurrent(dialogue)
+    if self.Dialogue ~= dialogue or GetQuestID() ~= dialogue.questID then return false end
     local text, _, textSource = self:GetCurrentText()
-    return text ~= nil and text == request.text and textSource == request.textSource
+    return text ~= nil and text == dialogue.text and textSource == dialogue.textSource
+end
+
+function QuestIntegration:CaptureDialogue(text, textSource)
+    self:ForgetDialogue()
+    self.Dialogue = { questID = GetQuestID(), text = text, textSource = textSource,
+        portrait = OutLoud.UI.TalkingHead:PreparePortrait("questnpc") }
+    return self.Dialogue
 end
 
 function QuestIntegration:ScheduleAutoNarration(event)
     self:CancelPendingAutoNarration()
-    if not OutLoud.Database:GetAutoPlay(self.SettingsSource) then return end
     local text, _, textSource = self:GetCurrentText()
     if not text or textSource ~= autoNarrationEvents[event] then return end
 
-    local request = { questID = GetQuestID(), text = text, textSource = textSource }
+    local request = self:CaptureDialogue(text, textSource)
     OutLoud.Narration:ScheduleAutoNarration(self, request,
-        function(pending) return self:IsAutoNarrationCurrent(pending) end,
+        function(pending) return self:IsDialogueCurrent(pending) end,
         function() self:StartCurrentNarration(true) end)
 end
 
@@ -205,7 +217,11 @@ function QuestIntegration:SpeakCurrentText(automatic)
     if singleVoice then
         speakerUnit = "player"
     end
-    return OutLoud.Narration:Speak(speakerUnit, text, voiceID, displayTitle, "Quest", info.modelFileID, nil, self, automatic)
+    local dialogue = self.Dialogue
+    local portrait = speakerUnit == "questnpc" and dialogue and self:IsDialogueCurrent(dialogue) and dialogue.portrait
+    if portrait then portrait = OutLoud.UI.TalkingHead:ConfirmPortrait(portrait, info) end
+    return OutLoud.Narration:Speak(speakerUnit, text, voiceID, displayTitle, "Quest",
+        info.modelFileID, nil, self, automatic, portrait or nil)
 end
 
 function QuestIntegration:Initialize()
@@ -260,9 +276,9 @@ function QuestIntegration:Initialize()
     self.Model = OutLoud.NPCInspection:GetModel()
 
     local function Refresh()
-        local request = self.PendingAutoNarration
-        if request and not self:IsAutoNarrationCurrent(request) then
+        if self.Dialogue and not self:IsDialogueCurrent(self.Dialogue) then
             self:CancelPendingAutoNarration()
+            self:ForgetDialogue()
         end
         self:UpdateButtonVisibility()
     end
@@ -312,4 +328,6 @@ function QuestIntegration:Initialize()
         self.LoadFrame:SetScript("OnEvent", nil)
     end
     self:UpdateButtonVisibility()
+    local text, _, textSource = self:GetCurrentText()
+    if text then self:CaptureDialogue(text, textSource) end
 end

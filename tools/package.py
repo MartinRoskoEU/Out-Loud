@@ -15,15 +15,15 @@ ROOT = Path(__file__).resolve().parents[1]
 TOCS = {"Forever": "OutLoud_Forever.toc", "Retail": "OutLoud_Mainline.toc"}
 ICON_PATH = "assets/OutLoud-64.png"
 SAVED_VARIABLES = {"Forever": "OutLoudDB", "Retail": "OutLoudRetailDB"}
-# Display classifications verified on CurseForge, not guessed API flavor IDs.
+# Display classifications for manual upload.
 CLASSIFICATION = {
     "Forever": {
-        "flavor": "Forever", "gameVersion": "1.60.1",
-        "source": "https://www.curseforge.com/wow/addons/foreverforge",
+        "flavor": "Forever", "gameVersion": "1.60.1", "verifiedOn": "2026-12-01",
+        "source": "https://www.curseforge.com/wow/addons/foreverforge/files/all",
     },
     "Retail": {
-        "flavor": "Retail", "gameVersion": "12.1.5",
-        "source": "https://www.curseforge.com/wow/addons/deadly-boss-mods",
+        "flavor": "Retail", "gameVersion": "12.1.7", "verifiedOn": "2026-12-01",
+        "source": "https://www.curseforge.com/wow/addons/deadly-boss-mods-wod/files/all",
     },
 }
 
@@ -91,7 +91,11 @@ def package_files(client, root=ROOT):
     toc_bytes = read_source(root, toc)
     metadata, files = parse_toc(toc_bytes.decode("utf-8"))
     validate_toc(client, metadata, files)
-    entries = {PurePosixPath(toc).name: toc_bytes, "README.md": read_source(root, "README.md")}
+    entries = {
+        PurePosixPath(toc).name: toc_bytes,
+        "README.md": read_source(root, "README.md"),
+        "LICENSE": read_source(root, "LICENSE"),
+    }
     entries[ICON_PATH] = read_source(root, ICON_PATH, binary=True)
 
     def include(path):
@@ -157,7 +161,7 @@ def build(client, output, root=ROOT):
         "tag": f"{client.lower()}/v{metadata['Version']}",
         "toc": PurePosixPath(TOCS[client]).name, "interface": metadata["Interface"],
         "savedVariables": metadata["SavedVariables"],
-        "curseForge": {**CLASSIFICATION[client], "verifiedOn": "2026-10-17",
+        "curseForge": {**CLASSIFICATION[client],
                       "upload": "manual; select the matching flavor and game version on one project"},
         "sha256": hashlib.sha256(data).hexdigest(),
         "files": {path: hashlib.sha256(content).hexdigest() for path, content in sorted(entries.items())},

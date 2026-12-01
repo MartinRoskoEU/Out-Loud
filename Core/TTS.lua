@@ -298,31 +298,26 @@ local function NotifyTextProgress(self, session, token, offset)
 end
 
 function TTS:SplitSentences(text)
-    local sentences = {}
-    text = text:gsub("%s+", " ")
+    local sentences, separators = {}, {}
+    text = text:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+    if not text:find("[^ .!?]") then return sentences, separators end
     local position = 1
-    local bracketStart, bracketEnd = text:find("%b<>")
-    while true do
-        local first, last = text:find("[^.!?]+[.!?]*", position)
-        if not first then break end
-        -- A punctuation boundary inside a complete bracketed passage must include
-        -- the whole passage, not leave its closing bracket on the next sentence.
-        while bracketStart and bracketStart <= last do
-            if bracketEnd > last then
-                last = bracketEnd
-                local punctuationStart, punctuationEnd = text:find("[.!?]+", last + 1)
-                if punctuationStart == last + 1 then last = punctuationEnd end
-            end
-            bracketStart, bracketEnd = text:find("%b<>", bracketEnd + 1)
+    while position <= #text do
+        local _, last = text:find("[.!?]+", position)
+        if last then
+            -- Keep closing brackets with the punctuation they immediately follow.
+            -- An opening bracket can still begin the next sentence without a space.
+            local closers = text:match("^ *>[>.!?]*", last + 1)
+            if closers then last = last + #closers end
+        else
+            last = #text
         end
-        local sentence = text:sub(first, last)
-        sentence = sentence:gsub("^%s+", ""):gsub("%s+$", "")
-        if sentence ~= "" then
-            sentences[#sentences + 1] = sentence
-        end
-        position = last + 1
+        sentences[#sentences + 1] = text:sub(position, last)
+        local separator = text:sub(last + 1, last + 1) == " " and " " or ""
+        separators[#sentences + 1] = separator
+        position = last + 1 + #separator
     end
-    return sentences
+    return sentences, separators
 end
 
 -- Count UTF-8 leading bytes, without depending on a client-specific UTF-8 API.
@@ -337,63 +332,85 @@ function TTS:BuildSpeechChunks(text)
         if pending then chunks[#chunks + 1] = pending end
         pending, pendingLength = nil, 0
     end
-    local function AppendParagraph(paragraph)
-        local sentences, units = self:SplitSentences(paragraph), {}
+    local function AppendParagraph(paragraph, closingBrackets)
+        local sentences, separators = self:SplitSentences(paragraph)
+        if closingBrackets and #sentences > 0 then
+            sentences[#sentences] = sentences[#sentences] .. closingBrackets
+        end
+        local units = {}
         local index = 1
         while index <= #sentences do
             local sentence = sentences[index]
             local length = CharacterCount(sentence)
-            local protected = sentence:find("%b<>") ~= nil
+            local separator = separators[index] or ""
             local normal = length <= 120
-            -- Resolve very short units forward before normal packing can attach
-            -- them backward. A stage direction is a barrier in either direction.
-            while not protected and length <= 15 and sentences[index + 1]
-                and not sentences[index + 1]:find("%b<>") do
+            local lastLength = length
+            -- Follow the run of short sentences using each original length.
+            while lastLength <= 15 and sentences[index + 1] do
                 index = index + 1
                 local following = sentences[index]
-                local followingLength = CharacterCount(following)
-                sentence = sentence .. " " .. following
-                length = length + 1 + followingLength
-                normal = normal and followingLength <= 120
+                local between = separators[index]
+                lastLength = CharacterCount(following)
+                sentence = sentence .. between .. following
+                length = length + #between + lastLength
+                normal = normal and lastLength <= 120
             end
             local previous = units[#units]
-            if not protected and length <= 15 and previous and not previous.protected then
-                previous.text = previous.text .. " " .. sentence
-                previous.length = previous.length + 1 + length
+            if lastLength <= 15 and previous then
+                previous.text = previous.text .. separator .. sentence
+                previous.length = previous.length + #separator + length
             else
                 units[#units + 1] = { text = sentence, length = length,
-                    protected = protected, normal = normal }
+                    separator = separator, normal = normal }
             end
             index = index + 1
         end
         for _, unit in ipairs(units) do
             local sentence, length = unit.text, unit.length
-            if not unit.normal or unit.protected then
+            if not unit.normal then
                 Flush()
                 chunks[#chunks + 1] = sentence
             else
-                if pending and pendingLength + 1 + length > 300 then Flush() end
-                pending = pending and (pending .. " " .. sentence) or sentence
-                pendingLength = pendingLength > 0 and (pendingLength + 1 + length) or length
+                local separator = unit.separator
+                if pending and pendingLength + #separator + length > 150 then Flush() end
+                pending = pending and (pending .. separator .. sentence) or sentence
+                pendingLength = pendingLength > 0 and (pendingLength + #separator + length) or length
             end
         end
         Flush()
     end
 
-    -- Preserve explicit line breaks before the low-level splitter flattens whitespace.
-    -- A complete bracketed passage stays atomic even when it contains line breaks.
-    local position = 1
-    local bracketStart, bracketEnd = text:find("%b<>")
-    for boundary in text:gmatch("()[\r\n]") do
-        while bracketEnd and bracketEnd < boundary do
-            bracketStart, bracketEnd = text:find("%b<>", bracketEnd + 1)
+    -- Keep delimiter-only lines with adjacent speech before applying the limits.
+    local paragraph, openingBrackets, closingBrackets
+    local function ReadLine(line)
+        if not line:find("[^%s.!?]") then return end
+        local brackets = line:match("^%s*([<>]+)%s*$")
+        if brackets then
+            if paragraph and not openingBrackets and brackets:match("^>+$") then
+                closingBrackets = (closingBrackets or "") .. "\n" .. brackets
+            else
+                openingBrackets = openingBrackets and (openingBrackets .. " " .. brackets) or brackets
+            end
+            return
         end
-        if not bracketStart or boundary < bracketStart then
-            AppendParagraph(text:sub(position, boundary - 1))
-            position = boundary + 1
-        end
+        if paragraph then AppendParagraph(paragraph, closingBrackets) end
+        paragraph = openingBrackets and (openingBrackets .. " " .. line) or line
+        openingBrackets, closingBrackets = nil, nil
     end
-    AppendParagraph(text:sub(position))
+
+    -- Preserve explicit line breaks before the low-level splitter flattens whitespace.
+    local position = 1
+    for boundary in text:gmatch("()[\r\n]") do
+        ReadLine(text:sub(position, boundary - 1))
+        position = boundary + 1
+    end
+    ReadLine(text:sub(position))
+    if paragraph then
+        if openingBrackets then closingBrackets = (closingBrackets or "") .. "\n" .. openingBrackets end
+        AppendParagraph(paragraph, closingBrackets)
+    elseif openingBrackets then
+        chunks[1] = openingBrackets
+    end
     return chunks
 end
 

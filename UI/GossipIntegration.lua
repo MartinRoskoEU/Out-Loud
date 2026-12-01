@@ -54,15 +54,25 @@ function GossipIntegration:IsAutoNarrationCurrent(request)
         and SameDialogue(request, self:CaptureAutoNarration())
 end
 
+function GossipIntegration:ForgetDialogue()
+    local dialogue = self.AutoNarrationDialogue
+    self.AutoNarrationDialogue = nil
+    if dialogue and dialogue.portrait then
+        OutLoud.UI.TalkingHead:ReleaseDialoguePortrait(dialogue.portrait)
+    end
+end
+
 function GossipIntegration:Refresh()
     self:UpdateButtonVisibility()
     local dialogue = self:CaptureAutoNarration()
     if SameDialogue(self.AutoNarrationDialogue, dialogue) then return end
     self:CancelPendingAutoNarration()
+    self:ForgetDialogue()
     -- Retain the observed dialogue after activation/cancellation so refreshes
     -- cannot restart a delay or undo STOP. Closing clears this identity.
     self.AutoNarrationDialogue = dialogue
     if not dialogue then return end
+    dialogue.portrait = OutLoud.UI.TalkingHead:PreparePortrait("npc")
     OutLoud.Narration:ScheduleAutoNarration(self, dialogue,
         function(pending) return self:IsAutoNarrationCurrent(pending) end,
         function() self:StartCurrentNarration(true) end)
@@ -71,7 +81,7 @@ end
 function GossipIntegration:OnHidden()
     -- Only the whole frame closes narration; greeting/options can change in place.
     if self.Frame:IsShown() then return end
-    self.AutoNarrationDialogue = nil
+    self:ForgetDialogue()
     OutLoud.Narration:CloseSource(self, "gossip-closed")
     self:UpdateButtonVisibility()
 end
@@ -105,7 +115,12 @@ function GossipIntegration:SpeakCurrentText(automatic)
 
     local npcExists = UnitExists("npc")
     local displayTitle = npcExists and UnitName("npc") or "Unknown"
-    self.AutoNarrationDialogue = { text = text, name = displayTitle }
+    local dialogue = self.AutoNarrationDialogue
+    if not SameDialogue(dialogue, { text = text, name = displayTitle }) then
+        self:ForgetDialogue()
+        dialogue = { text = text, name = displayTitle }
+        self.AutoNarrationDialogue = dialogue
+    end
     local selection = OutLoud.VoiceSelection
     local speakerUnit = "player"
     local voiceID, info
@@ -135,7 +150,10 @@ function GossipIntegration:SpeakCurrentText(automatic)
         return
     end
 
-    return OutLoud.Narration:Speak(speakerUnit, text, voiceID, displayTitle, "Gossip", info.modelFileID, nil, self, automatic)
+    local portrait = speakerUnit == "npc" and dialogue.portrait
+    if portrait then portrait = OutLoud.UI.TalkingHead:ConfirmPortrait(portrait, info) end
+    return OutLoud.Narration:Speak(speakerUnit, text, voiceID, displayTitle, "Gossip",
+        info.modelFileID, nil, self, automatic, portrait or nil)
 end
 
 function GossipIntegration:Initialize()

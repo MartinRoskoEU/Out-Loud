@@ -20,7 +20,8 @@ end
 for _, client in ipairs({ "Forever", "Retail" }) do
     local saved = client == "Forever" and "OutLoudDB" or "OutLoudRetailDB"
     for _, legacy in ipairs({ false, true, "absent" }) do
-        local voices = { HUMAN = { [2] = 7 } }
+        local voice = { name = "Microsoft David", voiceID = 7 }
+        local voices = { HUMAN = { [2] = voice } }
         local profile = { voices = voices, speechRate = 3, autoNarrationDelay = 4, unrelated = "kept" }
         if legacy ~= "absent" then profile.autoNarrateQuests = legacy end
         local globals = { [saved] = profile }
@@ -32,6 +33,9 @@ for _, client in ipairs({ "Forever", "Retail" }) do
         Equal(profile.autoNarrateQuests, nil, "Retire the global preference after migration")
         Equal(db.DB, profile)
         Equal(profile.voices, voices)
+        Equal(profile.voices.HUMAN[2], voice, "Source settings migration preserves the voice record")
+        Equal(voice.name, "Microsoft David")
+        Equal(voice.voiceID, 7)
         Equal(profile.speechRate, 3)
         Equal(profile.autoNarrationDelay, 4)
         Equal(profile.unrelated, "kept")

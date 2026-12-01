@@ -10,7 +10,7 @@ local function Harness(client, auto)
     local test = { shown = { Quest = true, Gossip = true, Item = true, Log = true },
         details = true, greeting = true, goodbye = true, stage = "GetQuestText",
         page = 1, text = "First page.", gossipText = "First response.",
-        timers = {}, stops = {}, hides = {}, speaks = {}, presentations = {}, turns = 0 }
+        timers = {}, stops = {}, hides = {}, speaks = {}, presentations = {}, portraits = {}, turns = 0 }
     local environment = setmetatable({
         UnitExists = function() return true end,
         UnitName = function() return "Supplied speaker" end,
@@ -62,6 +62,16 @@ local function Harness(client, auto)
     end
     function head:Hide(...) test.hides[#test.hides + 1] = { ... } end
     function head:FinishTextPlayback() end
+    function head:PreparePortrait(unit)
+        local portrait = { unit = unit, name = "Supplied speaker", faction = "Alliance", dialogue = true }
+        test.portraits[#test.portraits + 1] = portrait
+        return portrait
+    end
+    function head:ConfirmPortrait(portrait) return portrait end
+    function head:ReleaseDialoguePortrait(portrait) portrait.dialogue = nil end
+    function head:ReleasePortrait(portrait)
+        if not portrait.dialogue and not portrait.request then portrait.released = true end
+    end
     for _, path in ipairs({ "Clients/" .. client .. "/Config.lua", "Core/Database.lua", "Core/Narration.lua",
         "UI/QuestIntegration.lua", "UI/GossipIntegration.lua", "UI/ItemTextIntegration.lua",
         "UI/QuestLogIntegration.lua" }) do
@@ -124,6 +134,37 @@ local function Test(name, callback)
     end
     passed = passed + 1
 end
+
+Test("Quest capture precedes Auto Play and pending requests retain their own portrait", function(client)
+    local test = Harness(client, true)
+    local quest = test.sources.Quest
+    test.addon.Database:SetAutoClose("quest", false)
+    quest:ScheduleAutoNarration("QUEST_DETAIL")
+    local first = test.portraits[1]
+    Equal(first.unit, "questnpc")
+    Equal(#test.timers, 1)
+    Equal(test.narration.Narration, nil, "Capture occurs before narration acceptance")
+
+    test.stage = "GetProgressText"
+    quest:ScheduleAutoNarration("QUEST_PROGRESS")
+    local second = test.portraits[2]
+    Equal(first.dialogue, nil, "A new stage releases the old dialogue capture")
+    test.timers[1].callback()
+    Equal(test.narration.Narration, nil, "Stale timer does not accept a narration")
+    test.head.State = "Closing"
+    test.timers[2].callback()
+    local request = test.narration.Narration
+    Equal(request.speaker.portrait, second)
+    Equal(second.request, request)
+    test.shown.Quest = false
+    quest:OnHidden()
+    Equal(second.dialogue, nil)
+    Equal(second.request, request, "Auto Close off retains the accepted portrait")
+    Equal(test.narration.Narration, request)
+    test.narration:Stop()
+    Equal(second.request, nil)
+    Equal(second.released, true, "STOP releases the detached portrait")
+end)
 
 Test("Every source closes active manual and automatic narration through normal STOP", function(client)
     for _, auto in ipairs({ false, true }) do

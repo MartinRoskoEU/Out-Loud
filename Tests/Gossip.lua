@@ -14,7 +14,7 @@ end
 local function Harness(client, auto, delay)
     local test = { auto = auto, delay = delay, text = "Hello there.", name = "Supplied NPC",
         shown = true, goodbye = true, quest = false, sex = 2, modelID = 959310,
-        timers = {}, calls = {}, errors = 0, stops = 0 }
+        timers = {}, calls = {}, portraits = {}, errors = 0, stops = 0 }
     local environment = setmetatable({
         UnitExists = function() return true end,
         UnitName = function(unit) return unit == "npc" and test.name or "Player" end,
@@ -32,11 +32,30 @@ local function Harness(client, auto, delay)
     }, { __index = _G })
     environment._G = environment
     for _, key in ipairs({ "OutLoudDB", "OutLoudRetailDB" }) do
-        environment[key] = { voices = { HUMAN = { [2] = 8 }, UNDEAD = { [2] = 7 } },
-            singleVoice = 9, autoNarrateQuests = auto, autoNarrationDelay = delay }
+        environment[key] = {
+            voices = { HUMAN = { [2] = { name = "Microsoft Mark", voiceID = 8 } },
+                UNDEAD = { [2] = { name = "Microsoft David", voiceID = 7 } } },
+            singleVoice = { name = "Microsoft Zira", voiceID = 9 },
+            autoNarrateQuests = auto, autoNarrationDelay = delay,
+        }
     end
-    local addon = { UI = {}, TTS = { GetVoices = function()
-        return { { voiceID = 7 }, { voiceID = 8 }, { voiceID = 9 } }
+    test.voices = { { name = "Microsoft David", voiceID = 7 }, { name = "Microsoft Mark", voiceID = 8 },
+        { name = "Microsoft Zira", voiceID = 9 } }
+    local head = {}
+    function head:PreparePortrait(unit)
+        Equal(unit, "npc")
+        local portrait = { unit = unit, name = test.name, dialogue = true }
+        test.portraits[#test.portraits + 1] = portrait
+        return portrait
+    end
+    function head:ReleaseDialoguePortrait(portrait) portrait.dialogue = nil end
+    function head:ConfirmPortrait(portrait, info)
+        Equal(info.name, portrait.name)
+        portrait.modelFileID = info.modelFileID
+        return portrait
+    end
+    local addon = { UI = { TalkingHead = head }, TTS = { VoicesReady = true, GetVoices = function()
+        return test.voices
     end }, Debug = function() end }
     function addon:Error() test.errors = test.errors + 1 end
     for _, path in ipairs({ "Clients/" .. client .. "/Config.lua", "Clients/" .. client .. "/VoiceMappings.lua",
@@ -82,6 +101,7 @@ Test("Auto Play off preserves manual NPC narration", function(client)
     local test = Harness(client, false, 2)
     test.gossip:Refresh()
     test.gossip:Refresh()
+    Equal(#test.portraits, 1, "Capture once per dialogue even with Auto Play off")
     Equal(#test.timers, 0)
     Equal(#test.calls, 0)
     test.gossip:StartCurrentNarration()
@@ -92,11 +112,15 @@ Test("Auto Play off preserves manual NPC narration", function(client)
     Equal(test.calls[1][4], test.name)
     Equal(test.calls[1][5], "Gossip")
     Equal(test.calls[1][6], 959310)
+    Equal(test.calls[1][10], test.portraits[1], "Manual start consumes the early capture")
     test.text = "Another response."
     test.gossip:Refresh()
+    Equal(test.portraits[1].dialogue, nil, "Changing the response releases its dialogue receipt")
+    Equal(#test.portraits, 2)
     Equal(#test.timers, 0)
     test.gossip:StartCurrentNarration()
     Equal(#test.calls, 2)
+    Equal(test.calls[2][10], test.portraits[2])
 end)
 Test("Shared delay and repeated refresh/completion do not duplicate activation", function(client)
     for _, delay in ipairs({ 0, 2, 5 }) do
@@ -248,11 +272,13 @@ Test("Zero-delay reentrancy and unavailable voices do not retry unchanged text",
     Equal(#test.calls, 1)
     test = Harness(client, true, 0)
     test.addon.Database:SetVoiceMode("single")
-    test.addon.Database:SetSingleVoice(999)
+    Equal(test.addon.Database:GetSingleVoice(), 9, "Narrator is assigned before the voice disappears")
+    table.remove(test.voices, 3)
     test.gossip:Refresh()
     test.gossip:Refresh()
     Equal(#test.calls, 0)
     Equal(test.errors, 1)
+    Equal(test.addon.Database.DB.singleVoice, nil, "Missing narrator assignment is cleared")
 end)
 -- Static hook/load-path contracts, without constructing frames or dispatching events.
 local source = Read("UI/GossipIntegration.lua")

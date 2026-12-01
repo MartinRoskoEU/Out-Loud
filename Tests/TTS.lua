@@ -19,7 +19,13 @@ local function Harness(withoutDiagnostics)
     environment.print = function(...)
         test.diagnostics[#test.diagnostics + 1] = { ... }
     end
-    environment.C_Timer = { After = function() error("Speech must not use timers") end }
+    environment.C_Timer = {
+        After = function() error("Speech must not schedule submission") end,
+        NewTimer = function(delay)
+            Equal(delay, 30, "Only the playback-start watchdog may use a timer")
+            return { Cancel = function() end }
+        end,
+    }
     environment.VoiceSelection = nil
     environment.Enum = { TtsBoolSetting = { PlaySoundSeparatingChatLineBreaks = 0 } }
     environment.C_TTSSettings = {
@@ -104,25 +110,31 @@ local text = "First sentence.\nSecond sentence.\nThird sentence."
 Test("Short chunks retain punctuation and enforce both character limits", function()
     local tts = Harness().tts
     Equal(tts:BuildSpeechChunks("Oh? A letter? Wonderful news!")[1], "Oh? A letter? Wonderful news!")
-    local first = string.rep("a", 119) .. "."
-    local second = string.rep("b", 119) .. "!"
-    local third = string.rep("c", 57) .. "."
+    for _, lengths in ipairs({
+        { 40, 60, 1 }, { 70, 75, 1 }, { 114, 83, 2 }, { 100, 100, 2 },
+        { 120, 29, 1 }, { 120, 30, 2 }, { 121, 28, 2 },
+    }) do
+        local first = string.rep("a", lengths[1] - 1) .. "."
+        local second = string.rep("b", lengths[2] - 1) .. "!"
+        local chunks = tts:BuildSpeechChunks(first .. " " .. second)
+        Equal(#chunks, lengths[3], "Apply the normal limits including the joining space")
+        if lengths[3] == 1 then
+            Equal(chunks[1], first .. " " .. second)
+        else
+            Equal(chunks[1], first)
+            Equal(chunks[2], second)
+        end
+    end
     local tail = "Another complete sentence."
-    local chunks = tts:BuildSpeechChunks(first .. " " .. second .. " " .. third .. " " .. tail)
-    Equal(#chunks, 2)
-    Equal(#chunks[1], 300, "The preferred combined length is inclusive")
-    Equal(chunks[2], tail)
-    chunks = tts:BuildSpeechChunks(first .. " " .. second .. " " .. string.rep("c", 58) .. "!")
-    Equal(#chunks, 2, "Normal merging cannot exceed 300 characters")
     local long = string.rep("x", 120) .. "."
-    chunks = tts:BuildSpeechChunks(tail .. " " .. long .. " " .. tail)
+    local chunks = tts:BuildSpeechChunks(tail .. " " .. long .. " " .. tail)
     Equal(#chunks, 3, "A 121-character sentence blocks normal merging on both sides")
     Equal(chunks[2], long)
     local huge = string.rep("word ", 1000) .. "end."
     Equal(tts:BuildSpeechChunks(huge)[1], huge, "Long sentences are not split or truncated")
 end)
 
-Test("Chunking respects lines, UTF-8 lengths, and atomic bracketed passages", function()
+Test("Chunking respects lines and UTF-8 lengths inside and outside brackets", function()
     local tts = Harness().tts
     local chunks = tts:BuildSpeechChunks("Oh? Yes!\r\n\r\nNext? Sure!\rLast.\nEnd.")
     Equal(#chunks, 4)
@@ -131,19 +143,32 @@ Test("Chunking respects lines, UTF-8 lengths, and atomic bracketed passages", fu
     Equal(chunks[3], "Last.")
     Equal(chunks[4], "End.")
     local first = string.rep("界", 119) .. "."
-    local second = string.rep("é", 119) .. "!"
-    local third = string.rep("界", 57) .. "."
-    chunks = tts:BuildSpeechChunks(first .. " " .. second .. " " .. third)
-    Equal(#chunks, 1, "300 UTF-8 characters merge despite exceeding 300 bytes")
-    Equal(chunks[1], first .. " " .. second .. " " .. third)
-    Equal(#tts:BuildSpeechChunks(first .. " " .. string.rep("界", 120) .. "!"), 2)
-    for _, passage in ipairs({ "<He stops!>", "<He looks.\nThen waits?>", "<He gestures <here.> Wait!>" }) do
-        chunks = tts:BuildSpeechChunks("Oh? " .. passage .. " Yes! Sure.")
-        Equal(#chunks, 3)
-        Equal(chunks[2], tts:SplitSentences(passage)[1])
-        Equal(chunks[3], "Yes! Sure.")
-    end
-    Equal(tts:BuildSpeechChunks("Use <gate> now. Next!")[1], "Use <gate> now.")
+    local second = string.rep("é", 28) .. "!"
+    chunks = tts:BuildSpeechChunks(first .. " " .. second)
+    Equal(#chunks, 1, "150 UTF-8 characters merge despite exceeding 150 bytes")
+    Equal(chunks[1], first .. " " .. second)
+    Equal(#tts:BuildSpeechChunks(first .. " " .. string.rep("界", 29) .. "!"), 2)
+    chunks = tts:BuildSpeechChunks("Oh? <He looks.\nThen waits?> Yes! Sure.")
+    Equal(#chunks, 2)
+    Equal(chunks[1], "Oh? <He looks.")
+    Equal(chunks[2], "Then waits?> Yes! Sure.")
+    chunks = tts:BuildSpeechChunks("<" .. first:sub(1, -2) .. ". " .. second .. ">")
+    Equal(#chunks, 2, "Brackets count toward the normal UTF-8 limit")
+    Equal(chunks[1], "<" .. first)
+    Equal(chunks[2], second .. ">")
+    chunks = tts:BuildSpeechChunks("<\nFirst paragraph.\n\nSecond paragraph.\n>")
+    Equal(#chunks, 2, "Delimiter-only lines get no separate speech index")
+    Equal(chunks[1], "< First paragraph.")
+    Equal(chunks[2], "Second paragraph.\n>")
+    Equal(tts:SanitizeSpeechText(chunks[1]), "First paragraph.")
+    Equal(tts:SanitizeSpeechText(chunks[2]), "Second paragraph.")
+    local bracketStart = "<" .. string.rep("a", 78) .. "."
+    local bracketEnd = string.rep("b", 68) .. "!"
+    chunks = tts:BuildSpeechChunks(bracketStart .. " " .. bracketEnd .. "\n>")
+    Equal(#chunks, 2, "A closing delimiter line counts toward the normal combined cap")
+    Equal(chunks[1], bracketStart)
+    Equal(chunks[2], bracketEnd .. "\n>")
+    Equal(tts:BuildSpeechChunks("Use <gate> now. Next!")[1], "Use <gate> now. Next!")
     Equal(tts:BuildSpeechChunks("<Unclosed. Next!")[1], "<Unclosed. Next!")
 end)
 
@@ -152,9 +177,9 @@ Test("Very short sentences prefer following speech and fall back before barriers
     local long = string.rep("x", 179) .. "."
     local huge = string.rep("y", 310) .. "!"
     for _, following in ipairs({ long, huge }) do
-        local chunks = tts:BuildSpeechChunks("Yes. " .. following)
+        local chunks = tts:BuildSpeechChunks("Well. " .. following)
         Equal(#chunks, 1)
-        Equal(chunks[1], "Yes. " .. following, "Forward merging permits long sentences and chunks")
+        Equal(chunks[1], "Well. " .. following, "Forward merging permits long sentences and chunks")
         chunks = tts:BuildSpeechChunks(following .. " Indeed.")
         Equal(#chunks, 1)
         Equal(chunks[1], following .. " Indeed.", "Trailing short speech attaches backward")
@@ -169,14 +194,23 @@ Test("Very short sentences prefer following speech and fall back before barriers
     Equal(#tts:BuildSpeechChunks(fifteen .. " " .. huge), 1, "15 UTF-8 characters qualify")
     Equal(#tts:BuildSpeechChunks(string.rep("界", 15) .. ". " .. huge), 2, "16 characters do not qualify")
     chunks = tts:BuildSpeechChunks(long .. " Indeed. <He stops!> Yes.\n" .. huge)
-    Equal(#chunks, 4)
-    Equal(chunks[1], long .. " Indeed.")
-    Equal(chunks[2], "<He stops!>")
-    Equal(chunks[3], "Yes.", "A protected passage and line break prevent attachment")
-    Equal(chunks[4], huge)
+    Equal(#chunks, 2)
+    Equal(chunks[1], long .. " Indeed. <He stops!> Yes.", "A bracketed short sentence joins the trailing run")
+    Equal(chunks[2], huge, "A line break still prevents attachment")
     chunks = tts:BuildSpeechChunks("Yes. No. Oh. " .. huge)
     Equal(#chunks, 1, "A very short run does not remain isolated beside long speech")
     Equal(chunks[1], "Yes. No. Oh. " .. huge)
+    local shortRun = "Oh. Welcome. Right."
+    local normal = string.rep("z", 119) .. "."
+    Equal(tts:BuildSpeechChunks("Oh. Welcome. " .. normal)[1], "Oh. Welcome. " .. normal)
+    chunks = tts:BuildSpeechChunks(shortRun .. " " .. normal)
+    Equal(#chunks, 1, "A short run longer than 15 characters still joins the following sentence")
+    Equal(chunks[1], shortRun .. " " .. normal)
+    chunks = tts:BuildSpeechChunks(normal .. " " .. shortRun .. " <He stops!> " .. shortRun .. "\n" .. normal)
+    Equal(#chunks, 2)
+    Equal(chunks[1], normal .. " " .. shortRun .. " <He stops!> " .. shortRun,
+        "The trailing short run joins backward across the bracketed sentence")
+    Equal(chunks[2], normal)
 end)
 
 Test("Merged chunks share display indexes and prefetch only one chunk ahead", function()
@@ -339,52 +373,56 @@ Test("Complete angle-bracketed passages keep closing punctuation and normal outs
     end
 end)
 
-Test("Multiple sentences inside a bracketed passage remain one logical unit", function()
+Test("Multiple sentences inside a bracketed passage use normal boundaries", function()
     local test = Harness()
-    for _, passage in ipairs({
-        "<He looks around. Then draws his sword.>",
-        "<He looks around! Then asks why? Finally draws his sword.>",
-        "<He looks around. Then draws his sword>",
-        "<He gestures <toward the door.> Then draws his sword!>",
+    for _, enclosed in ipairs({
+        { "<He looks around.", "Then draws his sword.>" },
+        { "<He looks around!", "Then asks why?", "Finally draws his sword.>" },
+        { "<He gestures <toward the door.>", "Then draws his sword!>" },
     }) do
-        local sentences = test.tts:SplitSentences("Before? " .. passage .. " After. Another!")
-        Equal(#sentences, 4)
+        local sentences = test.tts:SplitSentences("Before? " .. table.concat(enclosed, " ") .. " After. Another!")
+        Equal(#sentences, #enclosed + 3)
         Equal(sentences[1], "Before?")
-        Equal(sentences[2], passage)
-        Equal(sentences[3], "After.")
-        Equal(sentences[4], "Another!")
+        for index, sentence in ipairs(enclosed) do Equal(sentences[index + 1], sentence) end
+        Equal(sentences[#sentences - 1], "After.")
+        Equal(sentences[#sentences], "Another!")
     end
+    local noTerminal = test.tts:SplitSentences("<He looks around. Then draws his sword>")
+    Equal(noTerminal[2], "Then draws his sword>")
+    Equal(test.tts:BuildSpeechChunks("<Wait!><Ready?> Go.")[1], "<Wait!><Ready?> Go.",
+        "Merged chunks keep adjacent brackets adjacent")
 end)
 
 Test("Long bracketed passages stay lossless and use the same display and speech indexes", function()
     -- There is no numeric text-length cap in the existing splitter. Exercise both
     -- long unbroken sentences and many enclosed sentences without inventing one.
-    for _, passage in ipairs({
-        "<" .. string.rep("Long passage ", 1200) .. "ends.>",
-        "<" .. string.rep("He looks around. Then draws his sword! ", 400) .. "Ready?>",
-        "<" .. string.rep("word", 4000) .. ".>",
+    for _, case in ipairs({
+        { "<" .. string.rep("Long passage ", 1200) .. "ends.>", 3 },
+        { "<" .. string.rep("word", 4000) .. ".>", 3 },
+        { "<" .. string.rep("He looks around cautiously at the empty hall. ", 400) .. "Ready?>", 135 },
     }) do
         local test = Harness()
+        local passage = case[1]
         local updates = {}
         Equal(test.tts:Speak(passage .. " Following sentence.\nLast one!", 7, nil, nil,
             function(displayed, chunk) updates[#updates + 1] = { displayed, chunk } end), true)
         local session = test.tts.CurrentSession
-        Equal(#session.sentences, 3)
-        Equal(session.sentences[1], passage, "No truncation, added brackets or detached closing bracket")
-        Equal(session.sentences[2], "Following sentence.")
-        Equal(session.sentences[3], "Last one!")
-        for index = 1, 3 do
+        local count = #session.sentences
+        Equal(count, case[2])
+        Equal(table.concat(session.sentences, " "), passage .. " Following sentence. Last one!",
+            "No truncation or changes to the bracketed display wording")
+        for index = 1, count do
             Equal(#test.calls, index, "Only the current and one prefetched segment are submitted")
             Equal(test.calls[index].spoken, test.tts:SanitizeSpeechText(session.sentences[index]))
             Equal(test.calls[index].mark, "OUTLOUD:SPEECH:1:" .. index)
             test:Bookmark(index, 100 + index)
-            Equal(#test.calls, math.min(index + 1, 3))
+            Equal(#test.calls, math.min(index + 1, count))
             Equal(updates[index][1], session.sentences[index])
             Equal(updates[index][2], index)
             test:Bookmark(index, 100 + index)
             Equal(#updates, index, "Duplicate bookmarks cannot repeat a segment")
         end
-        test:Event("FINISHED", 103)
+        test:Event("FINISHED", 100 + count)
         Equal(test.tts.CurrentSession, nil)
     end
 end)
@@ -1019,11 +1057,12 @@ Test("XML control bytes are replaced without changing Unicode, escaping, or disp
     end
 end)
 
-Test("Angle brackets sanitize speech while original sentences and ownership remain intact", function()
-    local passage = "<One of the kobolds dropped this book. It looks like the kobold might have tried to eat it.>"
-    local enclosedSpeech = "One of the kobolds dropped this book. It looks like the kobold might have tried to eat it."
+Test("Angle brackets sanitize speech across chunks while display and ownership remain intact", function()
+    local first = "One of the kobolds dropped this book."
+    local second = "It looks like the kobold might have tried to eat it."
+    local passage = "<" .. first .. "\n" .. second .. ">"
     local original = passage .. " Next instruction."
-    local spoken = enclosedSpeech .. " Next instruction."
+    local spoken = first .. " " .. second .. " Next instruction."
     local test = Harness()
     local updates = {}
     Equal(test.tts:SanitizeSpeechText(original), spoken, "Preserve all enclosed text")
@@ -1033,17 +1072,18 @@ Test("Angle brackets sanitize speech while original sentences and ownership rema
     end), true)
     local session = test.tts.CurrentSession
     test:Bookmark(1, 101)
-    local sentences = test.tts:SplitSentences(original)
+    local sentences = { "<" .. first, second .. "> Next instruction." }
     Equal(#test.calls, 2, "Keep one-sentence-ahead submission")
-    Equal(test.calls[1].spoken, enclosedSpeech)
-    Equal(test.calls[2].spoken, "Next instruction.")
+    Equal(test.calls[1].spoken, first)
+    Equal(test.calls[2].spoken, second .. " Next instruction.")
     test:Bookmark(2, 102)
     for index = 1, 2 do
         Equal(test.calls[index].mark, "OUTLOUD:SPEECH:1:" .. index)
         Equal(updates[index][1], sentences[index], "Display uses the original sentence")
         Equal(updates[index][2], index)
     end
-    Equal(session.sentences[1], passage, "The entire original bracketed passage is displayed together")
+    Equal(session.sentences[1], sentences[1])
+    Equal(session.sentences[2], sentences[2])
     Equal(#session.sentences, 2, "No bracket-only display chunk")
     Equal(session.queued[3], nil)
     Equal(#test.calls, 2)
@@ -1058,8 +1098,12 @@ end)
 
 Test("Speech rate validates integers and preserves existing SavedVariables", function()
     local test = Harness()
-    -- Database initialization uses the assignment modes; the TTS-only harness hides them.
+    -- This settings check also needs the named voices used by saved assignments.
     test.addon.VoiceSelection = test.voiceSelection
+    test.environment.C_VoiceChat.GetTtsVoices = function()
+        return { { voiceID = 7, name = "Family voice" }, { voiceID = 8, name = "Single voice" } }
+    end
+    test.tts:RefreshVoices()
     local saved = test.environment.OutLoudDB
     local voices = saved.voices
     test.db:SetVoice("HUMAN", 2, 7)

@@ -1,6 +1,7 @@
 <!-- Independent visual template based on Blizzard_FrameXML/TalkingHeadUI.xml,
      inspected in Forever and Retail (12.1.5.70391). Both use these native atlases.
-     Name/text timer offsets from TalkingHeadUI.lua are cancellable animation delays. -->
+     Name/text timer offsets from TalkingHeadUI.lua are cancellable animation delays.
+     Entrance timings are scaled by 4/7 and all exit tracks run for 0.5 seconds. -->
 <Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\Blizzard_SharedXML\UI.xsd">
     <Frame name="OutLoudTalkingHeadTemplate" virtual="true" hidden="true" frameStrata="BACKGROUND" frameLevel="1">
         <Size x="570" y="155" />
@@ -18,10 +19,10 @@
                 </Layers>
                 <Animations>
                     <AnimationGroup parentKey="Fadein" setToFinalAlpha="true">
-                        <Alpha childKey="Name" startDelay="0.5" duration="0.25" order="1" fromAlpha="0" toAlpha="1" />
+                        <Alpha childKey="Name" startDelay="0.285714" duration="0.142857" order="1" fromAlpha="0" toAlpha="1" />
                     </AnimationGroup>
                     <AnimationGroup parentKey="Close" setToFinalAlpha="true">
-                        <Alpha childKey="Name" startDelay="0" duration="1" order="1" fromAlpha="1" toAlpha="0" />
+                        <Alpha childKey="Name" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
                     </AnimationGroup>
                 </Animations>
             </Frame>
@@ -53,10 +54,10 @@
                 </Frames>
                 <Animations>
                     <AnimationGroup parentKey="Fadein" setToFinalAlpha="true">
-                        <Alpha parentKey="Alpha" startDelay="0.75" duration="0.25" order="1" fromAlpha="0" toAlpha="1" />
+                        <Alpha parentKey="Alpha" startDelay="0.428571" duration="0.142857" order="1" fromAlpha="0" toAlpha="1" />
                     </AnimationGroup>
                     <AnimationGroup parentKey="Close" setToFinalAlpha="true">
-                        <Alpha parentKey="Alpha" startDelay="0" duration="1" order="1" fromAlpha="1" toAlpha="0" />
+                        <Alpha parentKey="Alpha" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
                     </AnimationGroup>
                     <AnimationGroup parentKey="SentenceOut" setToFinalAlpha="true">
                         <Alpha parentKey="Alpha" duration="0.08" order="1" fromAlpha="1" toAlpha="0" />
@@ -78,10 +79,10 @@
                 </Layers>
                 <Animations>
                     <AnimationGroup parentKey="Fadein" setToFinalAlpha="true">
-                        <Alpha childKey="TextBackground" startDelay="0.4" duration="0.75" order="1" fromAlpha="0" toAlpha="1" />
+                        <Alpha childKey="TextBackground" startDelay="0.228571" duration="0.428571" order="1" fromAlpha="0" toAlpha="1" />
                     </AnimationGroup>
                     <AnimationGroup parentKey="Close" setToFinalAlpha="true">
-                        <Alpha childKey="TextBackground" startDelay="0" duration="1" order="1" fromAlpha="1" toAlpha="0" />
+                        <Alpha childKey="TextBackground" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
                     </AnimationGroup>
                 </Animations>
             </Frame>
@@ -97,10 +98,10 @@
                 </Layers>
                 <Animations>
                     <AnimationGroup parentKey="Fadein" setToFinalAlpha="true">
-                        <Alpha childKey="Portrait" duration="0.75" order="1" fromAlpha="0" toAlpha="1" />
+                        <Alpha childKey="Portrait" duration="0.428571" order="1" fromAlpha="0" toAlpha="1" />
                     </AnimationGroup>
                     <AnimationGroup parentKey="Close" setToFinalAlpha="true">
-                        <Alpha childKey="Portrait" startDelay="0" duration="1" order="1" fromAlpha="1" toAlpha="0" />
+                        <Alpha childKey="Portrait" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
                     </AnimationGroup>
                 </Animations>
             </Frame>
@@ -120,7 +121,7 @@
                     </Layer>
                 </Layers>
                 <Frames>
-                    <PlayerModel parentKey="Model" alpha="0.01">
+                    <Frame parentKey="Model" alpha="0.01">
                         <Size x="115" y="115" />
                         <Anchors>
                             <Anchor point="TOPLEFT" x="21" y="-21" />
@@ -134,7 +135,7 @@
                                 </Texture>
                             </Layer>
                         </Layers>
-                    </PlayerModel>
+                    </Frame>
                     <Frame parentKey="Overlay">
                         <Size x="96" y="96" />
                         <Anchors>
@@ -168,39 +169,39 @@
                 </Frames>
                 <Animations>
                     <AnimationGroup parentKey="TalkingHeadsInAnim" setToFinalAlpha="true">
-                        <Alpha childKey="Overlay.Glow_TopBar" startDelay="0.15" duration="0.25" order="1" fromAlpha="0" toAlpha="0.7" />
-                        <Scale childKey="Overlay.Glow_TopBar" startDelay="0.15" duration="0.25" order="1" fromScaleX="0.25" fromScaleY="1" toScaleX="1.5" toScaleY="1" />
-                        <Alpha childKey="Overlay.Glow_TopBar" startDelay="0.4" duration="0.5" order="1" fromAlpha="0.7" toAlpha="0" />
-                        <Alpha childKey="Overlay.Glow_LeftBar" startDelay="0.35" duration="0.25" order="1" fromAlpha="0" toAlpha="0.7" />
-                        <Translation childKey="Overlay.Glow_LeftBar" startDelay="0.35" duration="0.8" order="1" offsetX="0" offsetY="-10" />
-                        <Scale childKey="Overlay.Glow_LeftBar" startDelay="0.35" duration="0.7" order="1" fromScaleX="1" fromScaleY="0.5" toScaleX="1" toScaleY="1.6">
+                        <Alpha childKey="Overlay.Glow_TopBar" startDelay="0.085714" duration="0.142857" order="1" fromAlpha="0" toAlpha="0.7" />
+                        <Scale childKey="Overlay.Glow_TopBar" startDelay="0.085714" duration="0.142857" order="1" fromScaleX="0.25" fromScaleY="1" toScaleX="1.5" toScaleY="1" />
+                        <Alpha childKey="Overlay.Glow_TopBar" startDelay="0.228571" duration="0.285714" order="1" fromAlpha="0.7" toAlpha="0" />
+                        <Alpha childKey="Overlay.Glow_LeftBar" startDelay="0.2" duration="0.142857" order="1" fromAlpha="0" toAlpha="0.7" />
+                        <Translation childKey="Overlay.Glow_LeftBar" startDelay="0.2" duration="0.457143" order="1" offsetX="0" offsetY="-10" />
+                        <Scale childKey="Overlay.Glow_LeftBar" startDelay="0.2" duration="0.4" order="1" fromScaleX="1" fromScaleY="0.5" toScaleX="1" toScaleY="1.6">
                             <Origin point="TOP" />
                         </Scale>
-                        <Alpha childKey="Overlay.Glow_LeftBar" startDelay="0.85" duration="0.25" order="1" fromAlpha="0.7" toAlpha="0" />
-                        <Alpha childKey="Overlay.Glow_RightBar" startDelay="0.35" duration="0.25" order="1" fromAlpha="0" toAlpha="0.7" />
-                        <Translation childKey="Overlay.Glow_RightBar" startDelay="0.35" duration="0.8" order="1" offsetX="0" offsetY="-10" />
-                        <Scale childKey="Overlay.Glow_RightBar" startDelay="0.35" duration="0.7" order="1" fromScaleX="1" fromScaleY="0.5" toScaleX="1" toScaleY="1.6">
+                        <Alpha childKey="Overlay.Glow_LeftBar" startDelay="0.485714" duration="0.142857" order="1" fromAlpha="0.7" toAlpha="0" />
+                        <Alpha childKey="Overlay.Glow_RightBar" startDelay="0.2" duration="0.142857" order="1" fromAlpha="0" toAlpha="0.7" />
+                        <Translation childKey="Overlay.Glow_RightBar" startDelay="0.2" duration="0.457143" order="1" offsetX="0" offsetY="-10" />
+                        <Scale childKey="Overlay.Glow_RightBar" startDelay="0.2" duration="0.4" order="1" fromScaleX="1" fromScaleY="0.5" toScaleX="1" toScaleY="1.6">
                             <Origin point="TOP" />
                         </Scale>
-                        <Alpha childKey="Overlay.Glow_RightBar" startDelay="0.95" duration="0.25" order="1" fromAlpha="0.7" toAlpha="0" />
-                        <Alpha childKey="Sheen" startDelay="0.5" duration="0.5" order="1" fromAlpha="0" toAlpha="0.7" />
-                        <Scale childKey="Sheen" startDelay="0.5" duration="0.25" order="1" fromScaleX="0.25" fromScaleY="1" toScaleX="1" toScaleY="1">
+                        <Alpha childKey="Overlay.Glow_RightBar" startDelay="0.542857" duration="0.142857" order="1" fromAlpha="0.7" toAlpha="0" />
+                        <Alpha childKey="Sheen" startDelay="0.285714" duration="0.285714" order="1" fromAlpha="0" toAlpha="0.7" />
+                        <Scale childKey="Sheen" startDelay="0.285714" duration="0.142857" order="1" fromScaleX="0.25" fromScaleY="1" toScaleX="1" toScaleY="1">
                             <Origin point="LEFT" />
                         </Scale>
-                        <Alpha childKey="Sheen" startDelay="1" duration="0.5" order="1" fromAlpha="0.7" toAlpha="0" />
-                        <Alpha childKey="TextSheen" startDelay="0.75" duration="0.5" order="1" fromAlpha="0" toAlpha="0.7" />
-                        <Scale childKey="TextSheen" startDelay="0.75" duration="0.25" order="1" fromScaleX="0.25" fromScaleY="1" toScaleX="1" toScaleY="1">
+                        <Alpha childKey="Sheen" startDelay="0.571429" duration="0.285714" order="1" fromAlpha="0.7" toAlpha="0" />
+                        <Alpha childKey="TextSheen" startDelay="0.428571" duration="0.285714" order="1" fromAlpha="0" toAlpha="0.7" />
+                        <Scale childKey="TextSheen" startDelay="0.428571" duration="0.142857" order="1" fromScaleX="0.25" fromScaleY="1" toScaleX="1" toScaleY="1">
                             <Origin point="LEFT" />
                         </Scale>
-                        <Alpha childKey="TextSheen" startDelay="1.25" duration="0.5" order="1" fromAlpha="0.7" toAlpha="0" />
-                        <Alpha childKey="Model" duration="0.75" order="1" fromAlpha="0" toAlpha="1" />
-                        <Alpha childKey="Model.PortraitBg" duration="0.75" order="1" fromAlpha="0" toAlpha="1" />
-                        <Alpha childKey="CloseButton" startDelay="0.75" duration="0.75" order="1" fromAlpha="0" toAlpha="1" />
+                        <Alpha childKey="TextSheen" startDelay="0.714286" duration="0.285714" order="1" fromAlpha="0.7" toAlpha="0" />
+                        <Alpha childKey="Model" duration="0.428571" order="1" fromAlpha="0" toAlpha="1" />
+                        <Alpha childKey="Model.PortraitBg" duration="0.428571" order="1" fromAlpha="0" toAlpha="1" />
+                        <Alpha childKey="CloseButton" startDelay="0.428571" duration="0.428571" order="1" fromAlpha="0" toAlpha="1" />
                     </AnimationGroup>
                     <AnimationGroup parentKey="Close" setToFinalAlpha="true">
-                        <Alpha childKey="Model" startDelay="0" duration="1" order="1" fromAlpha="1" toAlpha="0" />
-                        <Alpha childKey="Model.PortraitBg" startDelay="0" duration="1" order="1" fromAlpha="1" toAlpha="0" />
-                        <Alpha childKey="CloseButton" startDelay="0" duration="1" order="1" fromAlpha="1" toAlpha="0" />
+                        <Alpha childKey="Model" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
+                        <Alpha childKey="Model.PortraitBg" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
+                        <Alpha childKey="CloseButton" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
                     </AnimationGroup>
                 </Animations>
             </Frame>

@@ -87,7 +87,16 @@ function TalkingHead:Initialize()
 
     self.Frame = frame
     self.Background = frame.BackgroundFrame.TextBackground
-    self.Model = main.Model
+    self.Portrait = main.Model
+    main.Overlay:SetFrameLevel(self.Portrait:GetFrameLevel() + 1)
+    self.PortraitSlots = {}
+    for index = 1, 2 do
+        local model = CreateFrame("PlayerModel", nil, UIParent)
+        model:SetAllPoints(self.Portrait)
+        model:SetAlpha(0)
+        model:Show()
+        self.PortraitSlots[index] = { model = model }
+    end
     self.PortraitBackground = main.Model.PortraitBg
     self.PortraitFrame = frame.PortraitFrame.Portrait
     self.NameText = name
@@ -150,6 +159,8 @@ function TalkingHead:Initialize()
         scrollBar:UnregisterUpdate()
     end)
     frame:HookScript("OnHide", function()
+        self:ParkPortrait()
+        self:SetLoading(false)
         self:SetScrollInteractionEnabled(false)
         self:StopTextFlow(true)
         if self.State ~= "Closed" then
@@ -158,7 +169,6 @@ function TalkingHead:Initialize()
             main.TalkingHeadsInAnim:SetScript("OnFinished", nil)
             main.Close:SetScript("OnFinished", nil)
             self:StopAnimations()
-            self:SetLoading(false)
             OutLoud.Narration:Stop(nil, "Talking Head hidden")
         end
     end)
@@ -167,7 +177,7 @@ function TalkingHead:Initialize()
         main.Overlay.Glow_LeftBar, main.Overlay.Glow_RightBar,
     }
     self.AnimatedRegions = {
-        self.Background, self.Model, self.PortraitBackground, self.PortraitFrame,
+        self.Background, self.Portrait, self.PortraitBackground, self.PortraitFrame,
         self.NameText, self.CloseButton,
     }
     for _, region in ipairs(self.Decorations) do
@@ -176,6 +186,104 @@ function TalkingHead:Initialize()
 
     self:ResetAnimations()
     self.Initialized = true
+end
+
+local function ClearPortrait(self, slot)
+    if self.LatestPortrait == slot.portrait then self.LatestPortrait = nil end
+    slot.portrait = nil
+    slot.model:ClearModel()
+end
+
+function TalkingHead:ReleasePortrait(portrait)
+    if not portrait or portrait.dialogue or portrait.request then return end
+    local slot = portrait.slot
+    if slot ~= self.ActivePortrait and slot.portrait == portrait then ClearPortrait(self, slot) end
+end
+
+function TalkingHead:ReleaseDialoguePortrait(portrait)
+    if not portrait then return end
+    portrait.dialogue = nil
+    self:ReleasePortrait(portrait)
+end
+
+function TalkingHead:GetSparePortraitSlot()
+    local first, second = self.PortraitSlots[1], self.PortraitSlots[2]
+    if first == self.ActivePortrait then return second end
+    if second == self.ActivePortrait or not first.portrait then return first end
+    if not second.portrait or first.portrait == self.LatestPortrait then return second end
+    return first
+end
+
+function TalkingHead:PreparePortrait(unit)
+    if not UnitExists(unit) then return end
+    self:Initialize()
+    local slot = self:GetSparePortraitSlot()
+    ClearPortrait(self, slot)
+    local portrait = {
+        slot = slot, unit = unit, name = UnitName(unit) or "Unknown",
+        faction = UnitFactionGroup(unit), dialogue = true,
+    }
+    slot.portrait = portrait
+    self.LatestPortrait = portrait
+    -- A shown, transparent model avoids binding under the hidden presentation.
+    -- Ignore SetUnit's return value; it is not a readiness signal.
+    local called, message = pcall(slot.model.SetUnit, slot.model, unit)
+    if not called then
+        ClearPortrait(self, slot)
+        OutLoud:Debug("NPC portrait binding failed:", tostring(message))
+        return
+    end
+    local ready, id = pcall(slot.model.GetModelFileID, slot.model)
+    if ready and id and id ~= 0 then portrait.modelFileID = id end
+    return portrait
+end
+
+function TalkingHead:ConfirmPortrait(portrait, speaker)
+    if portrait.slot.portrait ~= portrait or portrait.name ~= speaker.name then return end
+    local model = portrait.slot.model
+    local ready, id = pcall(model.GetModelFileID, model)
+    if not ready or not id or id == 0 or id ~= speaker.modelFileID then return end
+    if portrait.modelFileID and portrait.modelFileID ~= id then return end
+    portrait.modelFileID = id
+    return portrait
+end
+
+function TalkingHead:ParkPortrait()
+    local slot = self.ActivePortrait
+    if not slot then return end
+    self.ActivePortrait = nil
+    slot.model:SetAlpha(0)
+    slot.model:SetParent(UIParent)
+    if slot.portrait then
+        self:ReleasePortrait(slot.portrait)
+    else
+        slot.model:ClearModel()
+    end
+end
+
+function TalkingHead:ShowPortrait(speaker)
+    local portrait = speaker.portrait
+    local slot
+    if speaker.unit == "player" then
+        slot = self:GetSparePortraitSlot()
+        ClearPortrait(self, slot)
+    elseif portrait and portrait.slot.portrait == portrait and portrait.modelFileID
+        and portrait.slot.model:GetModelFileID() == portrait.modelFileID then
+        slot = portrait.slot
+    end
+    if not slot then
+        self.Portrait:Hide()
+        return
+    end
+    self.ActivePortrait = slot
+    self.Portrait:Show()
+    local model = slot.model
+    model:SetParent(self.Portrait)
+    model:SetFrameLevel(self.Portrait:GetFrameLevel())
+    model:SetAlpha(1)
+    if speaker.unit == "player" then model:SetUnit("player") end
+    model:SetAnimation(0, 0)
+    if model.SetPortraitZoom then model:SetPortraitZoom(1) end
 end
 
 function TalkingHead:SetScrollInteractionEnabled(enabled)
@@ -257,25 +365,6 @@ function TalkingHead:Show(speaker, text, onOpening)
         true
     )
 
-    self.Model:ClearModel()
-    -- Restore a portrait hidden for an unavailable speaker before rebinding it.
-    self.Model:Show()
-    -- A hidden parent can make SetUnit return false yet load when the parent is shown.
-    -- Do not use that return value to reject the portrait or delay narration.
-    if speaker.unit == "player" then
-        self.Model:SetUnit("player")
-    elseif speaker.unit and UnitExists(speaker.unit) then
-        self.Model:SetUnit(speaker.unit)
-    else
-        -- The NPC may disappear while the previous presentation finishes closing.
-        self.Model:Hide()
-    end
-    self.Model:SetAnimation(0, 0)
-
-    if self.Model.SetPortraitZoom then
-        self.Model:SetPortraitZoom(1)
-    end
-
     self.NameText:SetText(speaker.name)
     self:PrepareText(text)
 
@@ -289,6 +378,12 @@ function TalkingHead:Show(speaker, text, onOpening)
 
     self.Frame:Show()
     if self.State ~= "Opening" or self.Transition ~= transition then return true end
+    local portraitOK, portraitError = pcall(self.ShowPortrait, self, speaker)
+    if not portraitOK then
+        self:ParkPortrait()
+        self.Portrait:Hide()
+        OutLoud:Debug("Talking Head portrait unavailable:", tostring(portraitError))
+    end
     self:SetLoading(true)
     self:SetScrollInteractionEnabled(true)
     for _, group in ipairs(self.FadeInGroups) do
@@ -489,7 +584,7 @@ function TalkingHead:OnTextProgress(text, chunk)
 end
 
 function TalkingHead:FinishTextPlayback(reason)
-    self.Model:SetAnimation(0, 0)
+    if self.ActivePortrait then self.ActivePortrait.model:SetAnimation(0, 0) end
     if reason == "finished" and self.State == "Opened" then
         if self.PendingSentence then
             self:SetDisplayedText(self.PendingSentence.text)
@@ -518,24 +613,17 @@ function TalkingHead:Hide(reason, diagnosticTrigger)
     if self.State == "Closed" or self.State == "Closing" then return end
     local transition = {}
     self.State, self.Transition = "Closing", transition
+    self:SetLoading(false)
     self:SetScrollInteractionEnabled(false)
     self.Frame.MainFrame.TalkingHeadsInAnim:SetScript("OnFinished", nil)
     -- Invalidate opening first; native STOP may synchronously emit playback events.
     OutLoud.Narration:OnClosing(reason, diagnosticTrigger)
     if self.State ~= "Closing" or self.Transition ~= transition then return end
-    if self.Model then
-        self.Model:SetAnimation(0, 0)
-    end
-    self.IsLoading = false
-
-    if self.Spinner then
-        self.Spinner:Hide()
-    end
-
+    if self.ActivePortrait then self.ActivePortrait.model:SetAnimation(0, 0) end
     local textFrame = self.Frame.TextFrame
     local alpha = textFrame:GetAlpha()
     self:StopTextFlow(reason ~= "finished")
-    -- Native Stop resets Scale/Translation effects before the one-second exit.
+    -- Native Stop resets Scale/Translation effects before the exit.
     self:StopAnimations()
     textFrame:SetAlpha(alpha)
     textFrame.Close.Alpha:SetFromAlpha(alpha)
@@ -546,6 +634,7 @@ function TalkingHead:Hide(reason, diagnosticTrigger)
         if self.State ~= "Closing" or self.Transition ~= transition then return end
         self.State, self.Transition = "Closed", nil
         self.Frame.MainFrame.Close:SetScript("OnFinished", nil)
+        self:ParkPortrait()
         self.Frame:Hide()
         OutLoud.Narration:OnClosed()
     end)

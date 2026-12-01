@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.4 — Forever and Retail
+
+See the [0.1.4 release notes](docs/releases/0.1.4.md) for shared changes,
+client targets, and verification status.
+
+## 0.1.3 — Forever and Retail
+
+See the [0.1.3 release notes](docs/releases/0.1.3.md) for voice sorting and
+the playback-start timeout.
+
 ## 0.1.2 — Forever and Retail
 
 - Voice assignments now follow voice names when IDs change. Missing or ambiguous voices become **Not set**.

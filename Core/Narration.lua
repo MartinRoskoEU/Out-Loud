@@ -15,6 +15,11 @@ end
 local function NotifyRequestEnded(request, reason)
     if not request or request.ended then return end
     request.ended = true
+    local portrait = request.speaker and request.speaker.portrait
+    if portrait and portrait.request == request then
+        portrait.request = nil
+        OutLoud.UI.TalkingHead:ReleasePortrait(portrait)
+    end
     local callback = request.onRequestEnded
     request.onRequestEnded = nil
     if type(callback) == "function" then
@@ -154,7 +159,7 @@ function Narration:Submit(request, transition)
     Record("narration-submitting", request)
     local submitting = self.Submitting
     self.Submitting = request
-    local ok, reason = OutLoud.TTS:Speak(request.text, request.voiceID, function(endReason)
+    local called, ok, reason = pcall(OutLoud.TTS.Speak, OutLoud.TTS, request.text, request.voiceID, function(endReason)
         if not OwnsPresentation(self, request, transition) then return end
         self.Narration = nil
         talkingHead:FinishTextPlayback(endReason)
@@ -166,21 +171,28 @@ function Narration:Submit(request, transition)
         if OwnsPresentation(self, request, transition) then talkingHead:OnTextProgress(spokenText, chunk, offset) end
     end, request.source)
     self.Submitting = submitting
-    if not ok then
-        OutLoud:Error("Read stopped: TTS rejected the request:", tostring(reason))
-        if self.Narration == request then self:Stop(reason) end
+    if not called or not ok then
+        OutLoud:Error("Read stopped: TTS submission failed:", tostring(called and reason or ok))
+        if OwnsPresentation(self, request, transition) then
+            self:Stop(called and reason or "submission-failed")
+        end
     end
 end
 
 -- Capture once; navigation cannot change an accepted narration's content.
 -- Returns acceptance; a replacement may wait for the current presentation to close.
-function Narration:Speak(unit, text, voiceID, displayTitle, diagnosticSource, modelFileID, onRequestEnded, sourceOwner, automatic)
+function Narration:Speak(unit, text, voiceID, displayTitle, diagnosticSource, modelFileID, onRequestEnded, sourceOwner, automatic, portrait)
     self:Initialize()
-    if not unit or not UnitExists(unit) then return false, "unit-unavailable" end
+    if portrait and portrait.unit ~= unit then portrait = nil end
+    if not unit or (not portrait and not UnitExists(unit)) then return false, "unit-unavailable" end
     local speaker = {
-        unit = unit, name = UnitName(unit) or "Unknown", faction = UnitFactionGroup(unit),
-        modelFileID = modelFileID,
+        unit = unit, modelFileID = modelFileID, portrait = portrait,
     }
+    if portrait then
+        speaker.name, speaker.faction = portrait.name, portrait.faction
+    else
+        speaker.name, speaker.faction = UnitName(unit) or "Unknown", UnitFactionGroup(unit)
+    end
     if displayTitle ~= nil then
         speaker.name = type(displayTitle) == "string" and displayTitle:find("%S") and displayTitle or "Quest"
     end
@@ -193,6 +205,7 @@ function Narration:Speak(unit, text, voiceID, displayTitle, diagnosticSource, mo
     -- Change ownership before native STOP can synchronously notify the outgoing session.
     local previous = self.Narration
     self.Narration = request
+    if portrait then portrait.request = request end
     Record("narration-cancelled", previous, "replaced")
     NotifyRequestEnded(previous, "replaced")
     if self.Narration ~= request then return true end

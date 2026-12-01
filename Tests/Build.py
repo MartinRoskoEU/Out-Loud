@@ -76,11 +76,12 @@ class ReleaseChecks(unittest.TestCase):
         for client, toc in package.TOCS.items():
             metadata, files = package.parse_toc((ROOT / toc).read_text())
             package.validate_toc(client, metadata, files)
-            expected_interface, expected_saved = {
-                "Forever": ("16001", "OutLoudDB"),
-                "Retail": ("120105", "OutLoudRetailDB"),
+            expected_interface, expected_version, expected_saved = {
+                "Forever": ("16001", "1.60.1", "OutLoudDB"),
+                "Retail": ("120107", "12.1.7", "OutLoudRetailDB"),
             }[client]
             self.assertEqual(metadata["Interface"], expected_interface)
+            self.assertEqual(package.CLASSIFICATION[client]["gameVersion"], expected_version)
             self.assertEqual(metadata["SavedVariables"], expected_saved)
             expected_character_saved = {
                 "Forever": "OutLoudCharacterDB", "Retail": "OutLoudRetailCharacterDB",
@@ -126,6 +127,8 @@ class ReleaseChecks(unittest.TestCase):
                 self.assertIn(f"OutLoud/Clients/{client}/Config.lua", entries)
                 self.assertIn("OutLoud/Core/TTSDiagnostics.lua", entries)
                 self.assertIn("OutLoud/UI/TalkingHead.xml", entries)
+                self.assertEqual(entries["OutLoud/LICENSE"], (ROOT / "LICENSE").read_text(
+                    encoding="utf-8").encode("utf-8"))
                 icon_path = "OutLoud/assets/OutLoud-64.png"
                 icon_bytes = (ROOT / "assets/OutLoud-64.png").read_bytes()
                 self.assertEqual(entries[icon_path], icon_bytes)

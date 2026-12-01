@@ -29,13 +29,16 @@ also closes when narration ends, and the loading spinner clears when owned playb
   styling, opening/closing fades, a close button that stops narration, and a
   controllable loading spinner.
 - A speech controller that accepts supplied text and a WoW TTS voice ID,
-  streams sentences and can cancel narration.
+  streams sentences and can cancel narration. Bracketed directions follow the
+  same sentence and paragraph boundaries as other text. Talking Head keeps the
+  brackets in the display and speech omits them.
 - Independent **Quest**, **Gossip**, and **Item Text** checkboxes for Auto Play
   (off by default) and Auto Close (on by default), with one shared Auto Play Delay.
   Manual buttons remain available.
 - A manual **Out Loud** button for quest offer, progress, and reward dialogue.
   Single Voice shows the player portrait and quest title. Multiple Voices uses
-  the NPC portrait/name, with the existing player fallback, and reads the same dialogue.
+  the NPC name and prepares the portrait when the quest dialogue opens, with the
+  existing player fallback for voice resolution.
   Talking Head closes when narration finishes or stops.
   The button hides on quest greeting/list screens and when the quest window closes.
 - A manual **Out Loud** button opposite **Back** in selected Quest Log details.
@@ -151,11 +154,10 @@ requests without restarting current playback.
 
 ## Project Status
 
-Both client builds are at version 0.1.2 and are independently versioned. Retail
-integration has been checked against Blizzard UI source for 12.1.5; it still
-requires manual in-game verification. Forever retains its existing Talking Head
-appearance and placement. Retail uses the same verified native graphical assets
-at the same top anchor and offset as Forever, retaining its existing scale and higher frame strata.
+Both client builds are at version 0.1.4 and are independently versioned. Forever
+targets 1.60.1 and Retail targets 12.1.7. Both clients use the same Talking Head
+assets, top anchor, and offset. See the [0.1.4 release notes](docs/releases/0.1.4.md)
+for verification details.
 
 The mappings, saved voice configuration, voice resolver, Talking Head UI, TTS
 controller, manual QuestFrame, Quest Log and GossipFrame narration, and optional automatic
