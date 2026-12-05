@@ -433,6 +433,13 @@ ellipses. It drops punctuation exclusive to a removed expression and keeps
 punctuation separating the surrounding speech. Changes apply to the next
 narration, once its speakable chunks are built.
 
+**Replace Ellipses with Commas** is a separate saved checkbox in the Speech
+Filter section and defaults to off. It runs after any word filtering and
+converts adjacent, spaced, and Unicode ellipses into comma pauses in speech.
+Adjacent commas and ellipses combine into one comma. For example,
+`but. . . can` is synthesized as `but, can`. Ordinary sentence periods and
+the original displayed chunks are preserved.
+
 The controller keeps the splitter's original normalized sentences and indexes alongside
 sanitized speech sentences. Empty speech sentences are skipped without queuing a
 request or accepting a bookmark for that index. Completion follows the last

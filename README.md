@@ -31,7 +31,8 @@ also closes when narration ends, and the loading spinner clears when owned playb
   the text-only layout. The portrait layout is enabled by default.
 - An optional **Speech Filter** with an editable comma-separated word list
   and a **Restore Defaults** button. Filtered expressions stay visible in the
-  dialogue. The filter starts disabled.
+  dialogue. **Replace Ellipses with Commas** can also be enabled independently
+  for speech. Both options start disabled.
 - A speech controller that accepts supplied text and a WoW TTS voice ID,
   streams sentences and can cancel narration. Bracketed directions follow the
   same sentence and paragraph boundaries as other text. Talking Head keeps the

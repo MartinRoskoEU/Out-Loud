@@ -467,10 +467,30 @@ local function FilterSpeechText(text, words)
     return filtered
 end
 
-function TTS:SanitizeSpeechText(text, filteredWords)
+local function ReplaceSpeechEllipses(text)
+    -- Reserve a control byte already cleared by sanitization. Match compact ellipses
+    -- first so a preceding sentence period cannot become part of a spaced match.
+    text = text:gsub("…", "\1"):gsub("%.%.%.%.*", "\1"):gsub("%.%s*%.%s*%.", "\1")
+    local parts, keepFrom = {}, 1
+    for first, following in text:gmatch("()\1+()") do
+        local prefix = text:sub(keepFrom, first - 1):gsub("[%s,]+$", "")
+        -- Adjacent ellipses and commas share one pause.
+        if keepFrom == 1 or prefix ~= "" then
+            parts[#parts + 1] = prefix
+            parts[#parts + 1] = ", "
+        end
+        keepFrom = text:match("^[%s,]*()", following)
+    end
+    if keepFrom == 1 then return text end
+    parts[#parts + 1] = text:sub(keepFrom)
+    return table.concat(parts)
+end
+
+function TTS:SanitizeSpeechText(text, filteredWords, replaceEllipses)
     -- XML 1.0 forbids these ASCII controls, including NUL. UTF-8 bytes stay intact.
     text = text:gsub("[%z\1-\8\11\12\14-\31]", " ")
     if filteredWords then text = FilterSpeechText(text, filteredWords) end
+    if replaceEllipses then text = ReplaceSpeechEllipses(text) end
     return (text:gsub("[/\\|_~<>]", " "):gsub("%s+", " ")
         :gsub("^%s+", ""):gsub("%s+$", ""))
 end
@@ -720,10 +740,11 @@ function TTS:SpeakStreaming(text, voiceID, onSessionEnded, onPlaybackStarted, on
 
     local database = OutLoud.Database
     local filteredWords = database:GetSpeechFilterEnabled() and BuildFilteredWords(database:GetFilteredWords())
+    local replaceEllipses = database:GetReplaceEllipsesWithCommas()
     local speechSentences = {}
     local lastChunk
     for chunk, sentence in ipairs(sentences) do
-        speechSentences[chunk] = self:SanitizeSpeechText(sentence, filteredWords)
+        speechSentences[chunk] = self:SanitizeSpeechText(sentence, filteredWords, replaceEllipses)
         if speechSentences[chunk] ~= "" then
             lastChunk = chunk
         end

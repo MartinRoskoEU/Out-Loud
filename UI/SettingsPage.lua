@@ -147,11 +147,12 @@ function SettingsPage:UpdateScrollLayout()
     if self.SpeechFilterDescription then
         self.SpeechFilterDescription:SetWidth(descriptionWidth)
         self.FilteredWordsField:SetWidth(descriptionWidth)
+        self.EllipsisDescription:SetWidth(descriptionWidth)
     end
 
     local lastDescription = self.ShowPortraitDescription or self.TTSVolumeDescription or self.TTSSeparatorSoundDescription
         or self.SpeechRateDescription or self.AutoNarrationDelayDescription or self.AutoNarrateDescription
-    local lastControl = self.FilteredWordsReset or lastDescription
+    local lastControl = self.EllipsisDescription or lastDescription
     local top, bottom = content:GetTop(), lastControl:GetBottom()
     if top and bottom then
         content:SetHeight(math.max(1, top - bottom + 24))
@@ -922,7 +923,21 @@ function SettingsPage:CreateSpeechFilterSection(anchor)
         editor:SetText(database:GetFilteredWords())
     end)
 
+    local ellipses = self:CreateCheckbox(reset, "Replace Ellipses with Commas",
+        function() return database:GetReplaceEllipsesWithCommas() end,
+        function(value) database:SetReplaceEllipsesWithCommas(value) end)
+    ellipses:ClearAllPoints()
+    ellipses:SetPoint("TOPLEFT", reset, "BOTTOMLEFT", 0, -18)
+
+    local ellipsisDescription = self.Content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    ellipsisDescription:SetPoint("TOPLEFT", ellipses, "BOTTOMLEFT", 21, -5)
+    ellipsisDescription:SetWidth(620)
+    ellipsisDescription:SetJustifyH("LEFT")
+    ellipsisDescription:SetJustifyV("TOP")
+    ellipsisDescription:SetWordWrap(true)
+    ellipsisDescription:SetText("Replace ellipses with commas in synthesized speech while preserving the original dialogue text.")
+
     self.SpeechFilterDescription = description
     self.FilteredWordsField = field
-    self.FilteredWordsReset = reset
+    self.EllipsisDescription = ellipsisDescription
 end

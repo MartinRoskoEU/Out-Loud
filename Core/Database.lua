@@ -285,6 +285,14 @@ function Database:SetSpeechFilterEnabled(enabled)
     self.DB.speechFilterEnabled = enabled == true
 end
 
+function Database:GetReplaceEllipsesWithCommas()
+    return self.DB.replaceEllipsesWithCommas == true
+end
+
+function Database:SetReplaceEllipsesWithCommas(enabled)
+    self.DB.replaceEllipsesWithCommas = enabled == true
+end
+
 function Database:GetFilteredWords()
     local words = self.DB.filteredWords
     return type(words) == "string" and words or self.DefaultFilteredWords
