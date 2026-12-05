@@ -414,10 +414,64 @@ function TTS:BuildSpeechChunks(text)
     return chunks
 end
 
-function TTS:SanitizeSpeechText(text)
+local function BuildFilteredWords(list)
+    local words = {}
+    for entry in list:gmatch("[^,]+") do
+        local word = entry:match("^%s*(.-)%s*$"):lower()
+        if word ~= "" then words[word] = true end
+    end
+    return next(words) and words or nil
+end
+
+local function IsFilteredWord(word, words)
+    if word:find("['%-]") or word:find("’", 1, true) or word:find("‘", 1, true)
+        or word:find("‐", 1, true) or word:find("‑", 1, true) then return false end
+    if words[word:lower()] then return true end
+    if strcmputf8i and word:find("[\128-\255]") then
+        for entry in pairs(words) do
+            if strcmputf8i(word, entry) == 0 then return true end
+        end
+    end
+    return false
+end
+
+local function FilterSpeechText(text, words)
+    -- Both ellipses occupy three bytes. Scan with ASCII delimiters while keeping the original punctuation for output.
+    local scan = text:gsub("…", "...")
+    local parts, keepFrom = {}, 1
+    for first, following in scan:gmatch("()[^%s,.!?]+()") do
+        local token = text:sub(first, following - 1)
+        local wrapped = token:match("^%*+([^*]+)%*+$")
+        if IsFilteredWord(token, words) or (wrapped and IsFilteredWord(wrapped, words)) then
+            local before = scan:sub(keepFrom, first - 1):gsub("%s+$", "")
+            local punctuationStart, punctuationEnd = scan:match("^%s*()[,.!?][%s,.!?]*()", following)
+            local standalone = scan:find("^%s*$", following) and
+                (before == "" or before:find("[.!?]$"))
+            if punctuationStart or wrapped or standalone then
+                local prefix = text:sub(keepFrom, first - 1)
+                if punctuationStart and before ~= "" and not before:find("[,.!?]$") then
+                    -- Keep a delimiter that still belongs to the preceding spoken phrase.
+                    parts[#parts + 1] = prefix:gsub("%s+$", "") .. text:sub(punctuationStart, punctuationEnd - 1)
+                else
+                    parts[#parts + 1] = prefix
+                end
+                keepFrom = punctuationEnd or following
+                if punctuationEnd and keepFrom <= #text then parts[#parts + 1] = " " end
+            end
+        end
+    end
+    if keepFrom == 1 then return text end
+    parts[#parts + 1] = text:sub(keepFrom)
+    local filtered = table.concat(parts)
+    if not filtered:gsub("…", "..."):find("[^%s,.!?]") then return "" end
+    return filtered
+end
+
+function TTS:SanitizeSpeechText(text, filteredWords)
     -- XML 1.0 forbids these ASCII controls, including NUL. UTF-8 bytes stay intact.
-    return (text:gsub("[%z\1-\8\11\12\14-\31]", " ")
-        :gsub("[/\\|_~<>]", " "):gsub("%s+", " ")
+    text = text:gsub("[%z\1-\8\11\12\14-\31]", " ")
+    if filteredWords then text = FilterSpeechText(text, filteredWords) end
+    return (text:gsub("[/\\|_~<>]", " "):gsub("%s+", " ")
         :gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
@@ -664,10 +718,12 @@ function TTS:SpeakStreaming(text, voiceID, onSessionEnded, onPlaybackStarted, on
         return false, "no-sentences"
     end
 
+    local database = OutLoud.Database
+    local filteredWords = database:GetSpeechFilterEnabled() and BuildFilteredWords(database:GetFilteredWords())
     local speechSentences = {}
     local lastChunk
     for chunk, sentence in ipairs(sentences) do
-        speechSentences[chunk] = self:SanitizeSpeechText(sentence)
+        speechSentences[chunk] = self:SanitizeSpeechText(sentence, filteredWords)
         if speechSentences[chunk] ~= "" then
             lastChunk = chunk
         end

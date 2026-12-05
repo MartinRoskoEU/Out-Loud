@@ -39,15 +39,18 @@ for _, client in ipairs({ "Forever", "Retail" }) do
         Equal(profile.speechRate, 3)
         Equal(profile.autoNarrationDelay, 4)
         Equal(profile.unrelated, "kept")
+        Equal(db:GetShowPortrait(), true, "Existing profiles default to the portrait layout")
         db:SetAutoPlay("quest", false)
         db:SetAutoPlay("gossip", true)
         db:SetAutoClose("itemText", false)
+        db:SetShowPortrait(false)
         local play, close = profile.autoPlay, profile.autoClose
         profile.autoNarrateQuests = true -- stale legacy data must not overwrite newer values
         db = Open(client, globals)
         Equal(db:GetAutoPlay("quest"), false)
         Equal(db:GetAutoPlay("gossip"), true)
         Equal(db:GetAutoClose("itemText"), false)
+        Equal(db:GetShowPortrait(), false, "Portrait preference survives reload")
         Equal(profile.autoPlay, play)
         Equal(profile.autoClose, close)
         db:SetAutoPlay("gossip", false)
@@ -74,9 +77,13 @@ local retail = Open("Retail", globals)
 forever:SetAutoPlay("quest", false)
 retail:SetAutoPlay("gossip", true)
 forever:SetAutoClose("itemText", false)
+forever:SetShowPortrait(false)
 Equal(forever:GetAutoPlay("gossip"), true)
 Equal(retail:GetAutoPlay("quest"), false)
 Equal(retail:GetAutoClose("itemText"), true, "Client profiles remain isolated")
+Equal(retail:GetShowPortrait(), true, "Forever's portrait preference does not affect Retail")
+forever:SetShowPortrait(true)
+Equal(forever:GetShowPortrait(), true, "Portraits can be restored")
 
 local function Read(path)
     local file = assert(io.open(path, "rb"))
@@ -89,7 +96,9 @@ for _, text in ipairs({ 'header.Title:SetText("Auto Play")', 'closeHeader.Title:
     'delayLabel:SetText("Auto Play Delay")', 'header, "GetAutoPlay", "SetAutoPlay"',
     'closeHeader, "GetAutoClose", "SetAutoClose"', '{ key = "quest", label = "Quest" }',
     '{ key = "gossip", label = "Gossip" }', '{ key = "itemText", label = "Item Text" }',
-    'self.AutoCloseDescription:SetWidth(descriptionWidth)' }) do
+    'self.AutoCloseDescription:SetWidth(descriptionWidth)', 'header.Title:SetText("Talking Head")',
+    'self:CreateCheckbox(header, "Show Portrait"', 'OutLoud.Database:GetShowPortrait()',
+    'OutLoud.Database:SetShowPortrait(value)', 'self.ShowPortraitDescription:SetWidth(descriptionWidth)' }) do
     assert(ui:find(text, 1, true), "Missing settings contract: " .. text)
 end
 assert(not ui:find("GetAutoNarrateQuests", 1, true))

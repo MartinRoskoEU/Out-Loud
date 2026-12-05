@@ -18,11 +18,11 @@ SAVED_VARIABLES = {"Forever": "OutLoudDB", "Retail": "OutLoudRetailDB"}
 # Display classifications for manual upload.
 CLASSIFICATION = {
     "Forever": {
-        "flavor": "Forever", "gameVersion": "1.60.1", "verifiedOn": "2026-12-01",
+        "flavor": "Forever", "gameVersion": "1.60.1", "verifiedOn": "2026-12-05",
         "source": "https://www.curseforge.com/wow/addons/foreverforge/files/all",
     },
     "Retail": {
-        "flavor": "Retail", "gameVersion": "12.1.7", "verifiedOn": "2026-12-01",
+        "flavor": "Retail", "gameVersion": "12.1.7", "verifiedOn": "2026-12-05",
         "source": "https://www.curseforge.com/wow/addons/deadly-boss-mods-wod/files/all",
     },
 }

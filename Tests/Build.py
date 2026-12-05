@@ -8,6 +8,7 @@ import tempfile
 import unittest
 import re
 import zipfile
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("outloud_package", ROOT / "tools/package.py")
@@ -157,6 +158,31 @@ class ReleaseChecks(unittest.TestCase):
         self.assertGreater(len(shared), 15)
         for path in shared:
             self.assertEqual(forever[path], retail[path], path)
+
+    def test_talking_head_layouts(self):
+        xml = ElementTree.parse(ROOT / "UI/TalkingHead.xml").getroot()
+        ns = {"": "http://www.blizzard.com/wow/ui/"}
+        portrait = xml.find("Frame[@name='OutLoudTalkingHeadTemplate']", ns)
+        text_only = xml.find("Frame[@name='OutLoudTextOnlyTalkingHeadTemplate']", ns)
+        self.assertEqual(portrait.find("Size", ns).attrib, {"x": "570", "y": "155"})
+        self.assertEqual(text_only.find("Size", ns).attrib, portrait.find("Size", ns).attrib)
+        for key in ("NameFrame", "TextFrame", "BackgroundFrame"):
+            path = f"Frames/Frame[@parentKey='{key}']"
+            template = text_only.find(path, ns).get("inherits")
+            self.assertEqual(portrait.find(path, ns).get("inherits"), template)
+            self.assertIsNotNone(xml.find(f"Frame[@name='{template}']", ns))
+        main = text_only.find("Frames/Frame[@parentKey='MainFrame']", ns)
+        self.assertEqual([child.get("parentKey") for child in main.find("Frames", ns)], ["CloseButton"])
+        for key, duration in (("TalkingHeadsInAnim", 1.0), ("Close", 0.5)):
+            group = main.find(f"Animations/AnimationGroup[@parentKey='{key}']", ns)
+            self.assertAlmostEqual(
+                max(float(track.get("startDelay", 0)) + float(track.get("duration")) for track in group),
+                duration,
+            )
+        text = xml.find("Frame[@name='OutLoudTalkingHeadTextFrameTemplate']", ns)
+        for key in ("SentenceOut", "SentenceIn"):
+            alpha = text.find(f"Animations/AnimationGroup[@parentKey='{key}']/Alpha", ns)
+            self.assertEqual(alpha.get("duration"), "0.08")
 
     def test_versions_and_settings_are_independent(self):
         # A small source fixture stays under this repository and is automatically

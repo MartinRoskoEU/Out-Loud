@@ -1,6 +1,6 @@
 local AddonName, OutLoud = ...
 
-local TalkingHead = { State = "Closed" }
+local TalkingHead = { State = "Closed", IsLoading = false, Presentations = {} }
 OutLoud.UI.TalkingHead = TalkingHead
 
 local INITIAL_SCROLL_DELAY = 10
@@ -9,7 +9,11 @@ local SCROLL_SPEED = 18 -- UI pixels per second, independent of speech duration.
 local SCROLL_PAGE_FACTOR = 1.0
 local MANUAL_SCROLL_STEP = 24
 local TEXT_TOP_OFFSET = 6 -- Space between the speaker name and the text viewport's top.
-local TEXT_BOTTOM_OFFSET = 24 -- Space between the text viewport and the frame's bottom.
+-- The visible parchment starts 14 units inside the atlas's translucent edge.
+local PARCHMENT_EDGE_INSET = 14
+local PORTRAIT_VIEWPORT_INSET = 28
+local TEXT_ONLY_CONTENT_PADDING = 20
+local MINIMAL_SCROLLBAR_WIDTH = 8
 
 local function CanAutoScroll(self)
     return self.PlaybackActive and not self.ManualScrollPaused and not self.PendingSentence
@@ -25,15 +29,21 @@ local function AtlasOrFallback(primary, fallback)
 end
 
 function TalkingHead:Initialize()
-    if self.Initialized then
-        return
-    end
+    if self.Initialized then return end
+    hooksecurefunc(OutLoud.Database, "SetShowPortrait", function()
+        if not OutLoud.Database:GetShowPortrait() then self:DiscardPreparedPortraits() end
+    end)
+    self.Initialized = true
+end
 
-    -- Only the visual template is copied; no Blizzard Talking Head mixins/events.
-    local frame = CreateFrame("Frame", nil, UIParent, "OutLoudTalkingHeadTemplate")
+function TalkingHead:GetPresentation(showPortrait)
+    local view = self.Presentations[showPortrait]
+    if view then return view end
+
+    local template = showPortrait and "OutLoudTalkingHeadTemplate" or "OutLoudTextOnlyTalkingHeadTemplate"
+    local frame = CreateFrame("Frame", nil, UIParent, template)
     frame:Hide()
     frame:SetAlpha(1)
-    frame:SetSize(570, 155)
     frame:ClearAllPoints()
     local presentation = OutLoud.Client.TalkingHead
     frame:SetPoint(presentation.point, UIParent, presentation.point, 0, presentation.offsetY)
@@ -44,8 +54,10 @@ function TalkingHead:Initialize()
     local main = frame.MainFrame
     local textFrame = frame.TextFrame
     local viewport = textFrame.Scroll
+    local contentInset = PARCHMENT_EDGE_INSET + TEXT_ONLY_CONTENT_PADDING
+    local viewportInset = showPortrait and PORTRAIT_VIEWPORT_INSET or contentInset
     viewport:SetPoint("TOPLEFT", frame.NameFrame.Name, "BOTTOMLEFT", 0, -TEXT_TOP_OFFSET)
-    viewport:SetPoint("BOTTOMRIGHT", textFrame, "BOTTOMRIGHT", -64, TEXT_BOTTOM_OFFSET)
+    viewport:SetPoint("BOTTOMRIGHT", textFrame, "BOTTOMRIGHT", -viewportInset, viewportInset)
     local dialogText = viewport.Content.Text
     viewport:SetClipsChildren(true)
     viewport:EnableMouseWheel(true)
@@ -64,14 +76,24 @@ function TalkingHead:Initialize()
     ---@field Forward Button
     local scrollBar = CreateFrame("EventFrame", nil, textFrame, "MinimalScrollBar")
     ---@cast scrollBar OutLoudTalkingHeadScrollBar
-    scrollBar:SetPoint("TOPLEFT", viewport, "TOPRIGHT", 8, -4)
-    scrollBar:SetPoint("BOTTOMLEFT", viewport, "BOTTOMRIGHT", 8, 10)
+    -- Center the Text Only scrollbar within the padding outside the viewport.
+    local scrollBarOffset = showPortrait and 8 or (TEXT_ONLY_CONTENT_PADDING - MINIMAL_SCROLLBAR_WIDTH) / 2
+    scrollBar:SetPoint("TOPLEFT", viewport, "TOPRIGHT", scrollBarOffset, -4)
+    scrollBar:SetPoint("BOTTOMLEFT", viewport, "BOTTOMRIGHT", scrollBarOffset, showPortrait and 10 or 0)
     -- Use smaller arrow gaps for this short viewport, keeping the native artwork.
     scrollBar:GetTrack():SetPoint("TOP", scrollBar, "TOP", 0, -12)
     scrollBar:GetTrack():SetPoint("BOTTOM", scrollBar, "BOTTOM", 0, 12)
-    scrollBar:SetHideIfUnscrollable(true)
+    -- Keep the native wheel step controller while hiding all its artwork.
+    scrollBar:SetHideIfUnscrollable(false)
+    scrollBar:Hide()
     local name = frame.NameFrame.Name
-    name:SetPoint("TOPLEFT", frame.PortraitFrame.Portrait, "TOPRIGHT", 2, -19)
+    if showPortrait then
+        name:SetPoint("TOPLEFT", frame.PortraitFrame.Portrait, "TOPRIGHT", 2, -19)
+        main.Overlay:SetFrameLevel(main.Model:GetFrameLevel() + 1)
+    else
+        name:SetPoint("TOPLEFT", frame.NameFrame, "TOPLEFT", contentInset, -29)
+        name:SetPoint("RIGHT", frame.NameFrame, "RIGHT", -59, 0)
+    end
     name:SetShadowColor(0, 0, 0, 0)
     dialogText:SetTextColor(0, 0, 0, 1)
     dialogText:SetShadowColor(0, 0, 0, 0)
@@ -85,73 +107,75 @@ function TalkingHead:Initialize()
     spinner:SetSize(24, 24)
     spinner:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 18)
 
-    self.Frame = frame
-    self.Background = frame.BackgroundFrame.TextBackground
-    self.Portrait = main.Model
-    main.Overlay:SetFrameLevel(self.Portrait:GetFrameLevel() + 1)
-    self.PortraitSlots = {}
-    for index = 1, 2 do
-        local model = CreateFrame("PlayerModel", nil, UIParent)
-        model:SetAllPoints(self.Portrait)
-        model:SetAlpha(0)
-        model:Show()
-        self.PortraitSlots[index] = { model = model }
-    end
-    self.PortraitBackground = main.Model.PortraitBg
-    self.PortraitFrame = frame.PortraitFrame.Portrait
-    self.NameText = name
-    self.DialogText = dialogText
-    self.TextViewport = viewport
-    self.TextContent = viewport.Content
-    self.TextScrollBar = scrollBar
-    self.DialogText:SetWordWrap(true)
-    self.CloseButton = main.CloseButton
-    self.Spinner = spinner
-    self.IsLoading = false
-
-    self.FadeInGroups = {
-        main.TalkingHeadsInAnim, frame.NameFrame.Fadein, frame.TextFrame.Fadein,
-        frame.BackgroundFrame.Fadein, frame.PortraitFrame.Fadein,
+    view = {
+        Frame = frame,
+        Background = frame.BackgroundFrame.TextBackground,
+        NameText = name,
+        DialogText = dialogText,
+        TextViewport = viewport,
+        TextContent = viewport.Content,
+        TextScrollBar = scrollBar,
+        Spinner = spinner,
+        FadeInGroups = {
+            main.TalkingHeadsInAnim, frame.NameFrame.Fadein, textFrame.Fadein, frame.BackgroundFrame.Fadein,
+        },
+        CloseGroups = {
+            frame.NameFrame.Close, textFrame.Close, frame.BackgroundFrame.Close, main.Close,
+        },
+        Decorations = { main.Sheen, main.TextSheen },
+        AnimatedRegions = { frame.BackgroundFrame.TextBackground, name, main.CloseButton },
     }
-    self.CloseGroups = {
-        frame.NameFrame.Close, frame.TextFrame.Close,
-        frame.BackgroundFrame.Close, frame.PortraitFrame.Close, main.Close,
-    }
-    self.AnimationGroups = {}
-    for _, group in ipairs(self.FadeInGroups) do
-        self.AnimationGroups[#self.AnimationGroups + 1] = group
+    dialogText:SetWordWrap(true)
+    if showPortrait then
+        local portraitFrame = frame.PortraitFrame
+        view.FadeInGroups[#view.FadeInGroups + 1] = portraitFrame.Fadein
+        table.insert(view.CloseGroups, #view.CloseGroups, portraitFrame.Close)
+        for _, region in ipairs({ main.Model, main.Model.PortraitBg, portraitFrame.Portrait }) do
+            view.AnimatedRegions[#view.AnimatedRegions + 1] = region
+        end
+        local overlay = main.Overlay
+        for _, region in ipairs({ overlay.Glow_TopBar, overlay.Glow_LeftBar, overlay.Glow_RightBar }) do
+            view.Decorations[#view.Decorations + 1] = region
+        end
     end
-    for _, group in ipairs(self.CloseGroups) do
-        self.AnimationGroups[#self.AnimationGroups + 1] = group
+    for _, region in ipairs(view.Decorations) do
+        view.AnimatedRegions[#view.AnimatedRegions + 1] = region
     end
-    self.AnimationGroups[#self.AnimationGroups + 1] = textFrame.SentenceOut
-    self.AnimationGroups[#self.AnimationGroups + 1] = textFrame.SentenceIn
+    view.AnimationGroups = {}
+    for _, groups in ipairs({ view.FadeInGroups, view.CloseGroups }) do
+        for _, group in ipairs(groups) do
+            view.AnimationGroups[#view.AnimationGroups + 1] = group
+        end
+    end
+    view.AnimationGroups[#view.AnimationGroups + 1] = textFrame.SentenceOut
+    view.AnimationGroups[#view.AnimationGroups + 1] = textFrame.SentenceIn
 
     viewport:SetScript("OnSizeChanged", function()
-        self:UpdateTextLayout()
+        if self.View == view then self:UpdateTextLayout() end
     end)
     viewport:SetScript("OnShow", function()
-        self:UpdateTextLayout()
+        if self.View == view then self:UpdateTextLayout() end
     end)
     viewport:SetScript("OnVerticalScroll", function(_, offset)
-        if not self.SyncingScrollBar then
+        if self.View == view and not self.SyncingScrollBar then
             self:SetTextScroll(offset)
         end
     end)
     viewport:SetScript("OnMouseWheel", function(_, delta)
-        if self.State ~= "Opening" and self.State ~= "Opened" then return end
+        if self.View ~= view or (self.State ~= "Opening" and self.State ~= "Opened") then return end
         self:PauseAutoScroll()
         scrollBar:ScrollStepInDirection(-delta)
     end)
     scrollBar:RegisterCallback("OnScroll", function(_, percentage)
         -- Native SetScrollPercentage also emits OnScroll for programmatic updates.
-        if not self.SyncingScrollBar and (self.State == "Opening" or self.State == "Opened") then
+        if self.View == view and not self.SyncingScrollBar
+            and (self.State == "Opening" or self.State == "Opened") then
             self:PauseAutoScroll()
             self:SetTextScroll(percentage * (self.ScrollMax or 0))
         end
     end, self)
     scrollBar:GetThumb():HookScript("OnMouseDown", function(_, button)
-        if button == "LeftButton" then
+        if self.View == view and button == "LeftButton" then
             self:PauseAutoScroll()
         end
     end)
@@ -159,6 +183,7 @@ function TalkingHead:Initialize()
         scrollBar:UnregisterUpdate()
     end)
     frame:HookScript("OnHide", function()
+        if self.View ~= view then return end
         self:ParkPortrait()
         self:SetLoading(false)
         self:SetScrollInteractionEnabled(false)
@@ -172,26 +197,40 @@ function TalkingHead:Initialize()
             OutLoud.Narration:Stop(nil, "Talking Head hidden")
         end
     end)
-    self.Decorations = {
-        main.Sheen, main.TextSheen, main.Overlay.Glow_TopBar,
-        main.Overlay.Glow_LeftBar, main.Overlay.Glow_RightBar,
-    }
-    self.AnimatedRegions = {
-        self.Background, self.Portrait, self.PortraitBackground, self.PortraitFrame,
-        self.NameText, self.CloseButton,
-    }
-    for _, region in ipairs(self.Decorations) do
-        self.AnimatedRegions[#self.AnimatedRegions + 1] = region
-    end
+    self.Presentations[showPortrait] = view
+    return view
+end
 
-    self:ResetAnimations()
-    self.Initialized = true
+function TalkingHead:InitializePortraitSlots()
+    if self.PortraitSlots then return end
+    local container = self:GetPresentation(true).Frame.MainFrame.Model
+    self.PortraitSlots = {}
+    for index = 1, 2 do
+        local model = CreateFrame("PlayerModel", nil, UIParent)
+        model:SetAllPoints(container)
+        model:SetAlpha(0)
+        model:Show()
+        self.PortraitSlots[index] = { model = model }
+    end
 end
 
 local function ClearPortrait(self, slot)
     if self.LatestPortrait == slot.portrait then self.LatestPortrait = nil end
     slot.portrait = nil
     slot.model:ClearModel()
+end
+
+function TalkingHead:DiscardPreparedPortraits()
+    if not self.PortraitSlots then return end
+    for _, slot in ipairs(self.PortraitSlots) do
+        if slot == self.ActivePortrait then
+            -- Invalidate reuse now; keep the visible model until its exit finishes.
+            slot.portrait = nil
+        elseif slot.portrait then
+            ClearPortrait(self, slot)
+        end
+    end
+    self.LatestPortrait = nil
 end
 
 function TalkingHead:ReleasePortrait(portrait)
@@ -215,8 +254,8 @@ function TalkingHead:GetSparePortraitSlot()
 end
 
 function TalkingHead:PreparePortrait(unit)
-    if not UnitExists(unit) then return end
-    self:Initialize()
+    if not OutLoud.Database:GetShowPortrait() or not UnitExists(unit) then return end
+    self:InitializePortraitSlots()
     local slot = self:GetSparePortraitSlot()
     ClearPortrait(self, slot)
     local portrait = {
@@ -248,6 +287,18 @@ function TalkingHead:ConfirmPortrait(portrait, speaker)
     return portrait
 end
 
+function TalkingHead:GetDialoguePortrait(dialogue, unit, speaker)
+    if not OutLoud.Database:GetShowPortrait() then return end
+    local portrait = dialogue.portrait
+    if not portrait or portrait.slot.portrait ~= portrait then
+        -- A current dialogue can be read after portraits are turned back on.
+        self:ReleaseDialoguePortrait(portrait)
+        portrait = self:PreparePortrait(unit)
+        dialogue.portrait = portrait
+    end
+    if portrait then return self:ConfirmPortrait(portrait, speaker) end
+end
+
 function TalkingHead:ParkPortrait()
     local slot = self.ActivePortrait
     if not slot then return end
@@ -263,8 +314,10 @@ end
 
 function TalkingHead:ShowPortrait(speaker)
     local portrait = speaker.portrait
+    local container = self.Frame.MainFrame.Model
     local slot
     if speaker.unit == "player" then
+        self:InitializePortraitSlots()
         slot = self:GetSparePortraitSlot()
         ClearPortrait(self, slot)
     elseif portrait and portrait.slot.portrait == portrait and portrait.modelFileID
@@ -272,14 +325,14 @@ function TalkingHead:ShowPortrait(speaker)
         slot = portrait.slot
     end
     if not slot then
-        self.Portrait:Hide()
+        container:Hide()
         return
     end
     self.ActivePortrait = slot
-    self.Portrait:Show()
+    container:Show()
     local model = slot.model
-    model:SetParent(self.Portrait)
-    model:SetFrameLevel(self.Portrait:GetFrameLevel())
+    model:SetParent(container)
+    model:SetFrameLevel(container:GetFrameLevel())
     model:SetAlpha(1)
     if speaker.unit == "player" then model:SetUnit("player") end
     model:SetAnimation(0, 0)
@@ -287,8 +340,8 @@ function TalkingHead:ShowPortrait(speaker)
 end
 
 function TalkingHead:SetScrollInteractionEnabled(enabled)
-    self.TextViewport:EnableMouseWheel(enabled)
-    local scrollBar = self.TextScrollBar
+    self.View.TextViewport:EnableMouseWheel(enabled)
+    local scrollBar = self.View.TextScrollBar
     scrollBar:EnableMouseWheel(enabled)
     scrollBar:GetTrack():EnableMouse(enabled)
     scrollBar:GetThumb():EnableMouse(enabled)
@@ -298,7 +351,7 @@ function TalkingHead:SetScrollInteractionEnabled(enabled)
 end
 
 function TalkingHead:StopAnimations()
-    for _, group in ipairs(self.AnimationGroups) do
+    for _, group in ipairs(self.View.AnimationGroups) do
         group:Stop()
     end
 end
@@ -309,14 +362,17 @@ function TalkingHead:ResetAnimations()
     self.Frame:SetAlpha(1)
     self.Frame.TextFrame:SetAlpha(0)
     self:SetScrollInteractionEnabled(false)
-    for _, region in ipairs(self.AnimatedRegions) do
+    for _, region in ipairs(self.View.AnimatedRegions) do
         region:SetAlpha(0.01)
     end
 end
 
 function TalkingHead:Show(speaker, text, onOpening)
-    self:Initialize()
     if self.State ~= "Closed" then return false, "talking-head-busy" end
+    local showPortrait = OutLoud.Database:GetShowPortrait()
+    local view = self:GetPresentation(showPortrait)
+    if self.View ~= view then self.ScrollMax = 0 end
+    self.View, self.Frame = view, view.Frame
 
     self:ResetAnimations()
     local transition = {}
@@ -341,52 +397,42 @@ function TalkingHead:Show(speaker, text, onOpening)
         textureKit = "TalkingHeads-Neutral"
     end
 
-    self.Background:SetAtlas(
-        AtlasOrFallback(
-            textureKit .. "-TextBackground",
-            "TalkingHeads-TextBackground"
-        ),
-        true
+    view.Background:SetAtlas(
+        AtlasOrFallback(textureKit .. "-TextBackground", "TalkingHeads-TextBackground"), true
     )
+    if showPortrait then
+        self.Frame.MainFrame.Model.PortraitBg:SetAtlas(
+            AtlasOrFallback(textureKit .. "-PortraitBg", "TalkingHeads-PortraitBg"), true
+        )
+        self.Frame.PortraitFrame.Portrait:SetAtlas(
+            AtlasOrFallback(textureKit .. "-PortraitFrame", "TalkingHeads-Alliance-PortraitFrame"), true
+        )
+    end
 
-    self.PortraitBackground:SetAtlas(
-        AtlasOrFallback(
-            textureKit .. "-PortraitBg",
-            "TalkingHeads-PortraitBg"
-        ),
-        true
-    )
-
-    self.PortraitFrame:SetAtlas(
-        AtlasOrFallback(
-            textureKit .. "-PortraitFrame",
-            "TalkingHeads-Alliance-PortraitFrame"
-        ),
-        true
-    )
-
-    self.NameText:SetText(speaker.name)
+    view.NameText:SetText(speaker.name)
     self:PrepareText(text)
 
     if faction == "Alliance" then
-        self.NameText:SetTextColor(0.02, 0.17, 0.33, 1)
+        view.NameText:SetTextColor(0.02, 0.17, 0.33, 1)
     elseif faction == "Horde" then
-        self.NameText:SetTextColor(0.28, 0.02, 0.02, 1)
+        view.NameText:SetTextColor(0.28, 0.02, 0.02, 1)
     else
-        self.NameText:SetTextColor(0.33, 0.16, 0.02, 1)
+        view.NameText:SetTextColor(0.33, 0.16, 0.02, 1)
     end
 
     self.Frame:Show()
     if self.State ~= "Opening" or self.Transition ~= transition then return true end
-    local portraitOK, portraitError = pcall(self.ShowPortrait, self, speaker)
-    if not portraitOK then
-        self:ParkPortrait()
-        self.Portrait:Hide()
-        OutLoud:Debug("Talking Head portrait unavailable:", tostring(portraitError))
+    if showPortrait then
+        local portraitOK, portraitError = pcall(self.ShowPortrait, self, speaker)
+        if not portraitOK then
+            self:ParkPortrait()
+            self.Frame.MainFrame.Model:Hide()
+            OutLoud:Debug("Talking Head portrait unavailable:", tostring(portraitError))
+        end
     end
     self:SetLoading(true)
     self:SetScrollInteractionEnabled(true)
-    for _, group in ipairs(self.FadeInGroups) do
+    for _, group in ipairs(self.View.FadeInGroups) do
         group:Play()
     end
     if self.State == "Opening" and self.Transition == transition and onOpening then
@@ -403,7 +449,7 @@ end
 function TalkingHead:StopTextFlow(resetScroll)
     self:StopAutoScroll()
     self.PlaybackActive = false
-    self.TextScrollBar:UnregisterUpdate()
+    self.View.TextScrollBar:UnregisterUpdate()
     self.PendingSentence, self.OpeningProgress, self.SentenceTransition = nil, nil, nil
     self.Frame.TextFrame.SentenceOut:SetScript("OnFinished", nil)
     self.Frame.TextFrame.SentenceOut:Stop()
@@ -419,31 +465,31 @@ function TalkingHead:SetTextScroll(position)
     local clamped = math.max(0, math.min(range, position))
     self.ScrollPosition = clamped
     self.SyncingScrollBar = true
-    self.TextViewport:SetVerticalScroll(clamped)
-    self.TextScrollBar:SetScrollPercentage(
+    self.View.TextViewport:SetVerticalScroll(clamped)
+    self.View.TextScrollBar:SetScrollPercentage(
         range > 0 and clamped / range or 0, ScrollBoxConstants.NoScrollInterpolation
     )
     self.SyncingScrollBar = false
 end
 
 function TalkingHead:UpdateTextLayout()
-    local width = self.TextViewport:GetWidth()
-    local height = self.TextViewport:GetHeight()
+    local width = self.View.TextViewport:GetWidth()
+    local height = self.View.TextViewport:GetHeight()
     if width <= 0 or height <= 0 then return end
-    self.DialogText:SetWidth(width)
-    self.DialogText:SetHeight(0)
-    local textHeight = self.DialogText:GetStringHeight()
-    self.DialogText:SetHeight(textHeight)
-    self.TextContent:SetSize(width, math.max(height, textHeight))
-    self.TextViewport:UpdateScrollChildRect()
+    self.View.DialogText:SetWidth(width)
+    self.View.DialogText:SetHeight(0)
+    local textHeight = self.View.DialogText:GetStringHeight()
+    self.View.DialogText:SetHeight(textHeight)
+    self.View.TextContent:SetSize(width, math.max(height, textHeight))
+    self.View.TextViewport:UpdateScrollChildRect()
     self.ScrollMax = math.max(0, textHeight - height)
     self.SyncingScrollBar = true
-    self.TextScrollBar:SetVisibleExtentPercentage(height / math.max(height, textHeight))
-    self.TextScrollBar:SetPanExtentPercentage(
+    self.View.TextScrollBar:SetVisibleExtentPercentage(height / math.max(height, textHeight))
+    self.View.TextScrollBar:SetPanExtentPercentage(
         self.ScrollMax > 0 and math.min(1, MANUAL_SCROLL_STEP / self.ScrollMax) or 0
     )
     self.SyncingScrollBar = false
-    self:SetTextScroll(self.ScrollPosition or self.TextViewport:GetVerticalScroll())
+    self:SetTextScroll(self.ScrollPosition or self.View.TextViewport:GetVerticalScroll())
     if self.ScrollPosition >= self.ScrollMax then
         self:StopAutoScroll()
     elseif not self.AutoScrolling and not self.AutoScrollDelayTimer then
@@ -454,10 +500,10 @@ end
 
 function TalkingHead:SetDisplayedText(text)
     self:StopAutoScroll()
-    self.TextScrollBar:UnregisterUpdate()
+    self.View.TextScrollBar:UnregisterUpdate()
     self.PlaybackActive = false
     self.ManualScrollPaused = false
-    self.DialogText:SetText(text)
+    self.View.DialogText:SetText(text)
     self:UpdateTextLayout()
     self:SetTextScroll(0)
 end
@@ -472,8 +518,8 @@ end
 
 function TalkingHead:StopAutoScroll()
     self:CancelAutoScrollDelay()
-    if self.TextViewport then
-        self.TextViewport:SetScript("OnUpdate", nil)
+    if self.View.TextViewport then
+        self.View.TextViewport:SetScript("OnUpdate", nil)
     end
     self.AutoScrolling = false
 end
@@ -488,7 +534,7 @@ end
 
 function TalkingHead:StartAutoScroll(delay)
     self:StopAutoScroll()
-    local viewport = self.TextViewport
+    local viewport = self.View.TextViewport
     local start = self.ScrollPosition or viewport:GetVerticalScroll()
     if not CanAutoScroll(self)
         or start >= (self.ScrollMax or 0) or viewport:GetHeight() <= 0 then
@@ -547,7 +593,7 @@ function TalkingHead:OnTextProgress(text, chunk)
         self.DisplayChunk = chunk
         self.PendingSentence = { text = text }
         self:StopAutoScroll()
-        self.TextScrollBar:UnregisterUpdate()
+        self.View.TextScrollBar:UnregisterUpdate()
         self.PlaybackActive = false
         self.ManualScrollPaused = false
         local textFrame = self.Frame.TextFrame
@@ -598,14 +644,11 @@ function TalkingHead:FinishTextPlayback(reason)
 end
 
 function TalkingHead:SetLoading(isLoading)
-    self:Initialize()
-
     self.IsLoading = not not isLoading
-
     if self.IsLoading then
-        self.Spinner:Show()
+        self.View.Spinner:Show()
     else
-        self.Spinner:Hide()
+        self.View.Spinner:Hide()
     end
 end
 
@@ -627,7 +670,7 @@ function TalkingHead:Hide(reason, diagnosticTrigger)
     self:StopAnimations()
     textFrame:SetAlpha(alpha)
     textFrame.Close.Alpha:SetFromAlpha(alpha)
-    for _, region in ipairs(self.Decorations) do
+    for _, region in ipairs(self.View.Decorations) do
         region:SetAlpha(0)
     end
     self.Frame.MainFrame.Close:SetScript("OnFinished", function()
@@ -638,7 +681,7 @@ function TalkingHead:Hide(reason, diagnosticTrigger)
         self.Frame:Hide()
         OutLoud.Narration:OnClosed()
     end)
-    for _, group in ipairs(self.CloseGroups) do
+    for _, group in ipairs(self.View.CloseGroups) do
         group:Play()
     end
 end

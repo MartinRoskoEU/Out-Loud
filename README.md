@@ -25,9 +25,13 @@ also closes when narration ends, and the loading spinner clears when owned playb
 - Generated mappings from NPC model FileDataIDs to Voice Families.
 - A runtime voice resolver that combines the model family with `UnitSex(unit)`
   and returns the configured voice.
-- A custom Talking Head UI with a speaker portrait, name, dialogue text, faction
-  styling, opening/closing fades, a close button that stops narration, and a
-  controllable loading spinner.
+- A custom Talking Head UI with speaker name, dialogue text, faction styling,
+  opening/closing fades, a close button that stops narration, and a loading
+  spinner. Uncheck **Show Portrait** in the **Talking Head** settings to use
+  the text-only layout. The portrait layout is enabled by default.
+- An optional **Speech Filter** with an editable comma-separated word list
+  and a **Restore Defaults** button. Filtered expressions stay visible in the
+  dialogue. The filter starts disabled.
 - A speech controller that accepts supplied text and a WoW TTS voice ID,
   streams sentences and can cancel narration. Bracketed directions follow the
   same sentence and paragraph boundaries as other text. Talking Head keeps the
@@ -58,10 +62,11 @@ also closes when narration ends, and the loading spinner clears when owned playb
 ## How Voice Selection Works
 
 **Single Voice** uses the selected Narrator Voice for NPC, player, automatic,
-and Quest Log narration. Talking Head shows the player model, with the quest
-title for quest sources and the NPC name for gossip. An unset narrator voice stops narration
-with an error. Quest Log also shows the player model and quest title when using
-Multiple Voices. Readable items always show the player model and item title.
+and Quest Log narration. Talking Head shows the quest title for quest sources
+and the NPC name for gossip. An unset narrator voice stops narration with an
+error. Quest Log shows the quest title in either voice mode, and readable items
+show the item title. When portraits are enabled, Single Voice, Quest Log and
+readable items use the player model.
 
 **Multiple Voices** is the default and preserves the existing resolution and
 player fallback. The resolver reads two independent properties of the NPC:
@@ -154,9 +159,9 @@ requests without restarting current playback.
 
 ## Project Status
 
-Both client builds are at version 0.1.4 and are independently versioned. Forever
+Both client builds are at version 0.1.5 and are independently versioned. Forever
 targets 1.60.1 and Retail targets 12.1.7. Both clients use the same Talking Head
-assets, top anchor, and offset. See the [0.1.4 release notes](docs/releases/0.1.4.md)
+assets, top anchor, and offset. See the [0.1.5 release notes](docs/releases/0.1.5.md)
 for verification details.
 
 The mappings, saved voice configuration, voice resolver, Talking Head UI, TTS
@@ -166,11 +171,10 @@ validation only; its native UI timing still requires in-game verification. Reada
 its button placement, native navigation hooks, and page-to-page audio lifecycle
 still require in-game verification. The underlying ItemText APIs have been
 verified by the user with single-page items and an eight-page book.
-The user has manually tested the current snapshot-based Talking Head lifecycle
-successfully in WoW: Forever. The subsequent immediate opening-start submission
-and synchronized scrollbar fading still require targeted in-game verification. The dialogue text APIs and NPC voice resolver also have user-reported
-in-game verification. These checks do not establish exhaustive correctness across
-all Settings controls, NPC appearances, voices, or native TTS cancellation edge cases.
+The user confirmed the 0.1.4 native release checklist in both clients.
+Version 0.1.5 was checked with standalone Lua, static validation, and archive
+verification. Its new Talking Head layouts and Speech Filter still require
+in-game checks.
 
 ## Architecture
 
@@ -181,7 +185,7 @@ The addon separates voice resolution, speech, and presentation:
   resolves an NPC model or player race to a family and uses `UnitSex` gender
   detection in Multiple Voices mode.
 - The TTS controller streams supplied text sentence by sentence with a supplied voice.
-- Talking Head provides the speaker portrait, dialogue display, and loading state.
+- Talking Head provides the optional speaker portrait, dialogue display, and loading state.
 - Quest and gossip integrations supply live dialogue and choose the displayed model and title
   independently of voice resolution. A shared narration controller coordinates
   Talking Head with the TTS lifecycle.

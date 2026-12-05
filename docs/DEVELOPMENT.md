@@ -45,8 +45,8 @@ python tools/package.py --client Forever
 python tools/package.py --client Retail
 ```
 
-With both TOCs at 0.1.4, the default command produces
-`dist/OutLoud-Forever-0.1.4.zip` and `dist/OutLoud-Retail-0.1.4.zip`, plus a
+With both TOCs at 0.1.5, the default command produces
+`dist/OutLoud-Forever-0.1.5.zip` and `dist/OutLoud-Retail-0.1.5.zip`, plus a
 `.manifest.json` beside each ZIP. Every archive
 contains only the `OutLoud/` directory with its selected TOC, required client files,
 shared runtime/UI resources, diagnostics, README, MIT license, and `assets/OutLoud-64.png`.
@@ -64,7 +64,12 @@ identical ZIP bytes; the build serializes twice and compares. Each external mani
 records archive/file SHA-256 hashes, version, proposed tag, TOC, and classification.
 It is a local audit artifact, not an upload API request. `dist/` is Git-ignored.
 
-On 2026-12-01, CurseForge listed **Forever / 1.60.1** on
+On 2026-12-05, the installed EU client metadata listed Forever
+`1.60.1.71309` and Retail `12.1.7.71319`. The current
+[Interface version reference](https://warcraft.wiki.gg/wiki/GetBuildInfo)
+matches the TOC values in the table above.
+
+On the same date, CurseForge listed **Forever / 1.60.1** on
 [ForeverForge](https://www.curseforge.com/wow/addons/foreverforge/files/all) and
 **Retail / 12.1.7** on
 [DBM - Warlords of Draenor](https://www.curseforge.com/wow/addons/deadly-boss-mods-wod/files/all).
@@ -395,6 +400,38 @@ Each sentence uses this helper before payload construction. Speech is then
 escaped for XML text (`&`, `<`, `>`) before the unchanged ownership bookmark is
 prepended, so user text and pre-encoded entities cannot introduce markup.
 The controller previously appended raw text; it had no escaping helper.
+
+**Speech Filter** is a shared Settings section. **Enable Speech Filter** defaults
+to off. **Filtered Words** accepts a comma-separated list that can span multiple
+lines. Edits are saved in the current client's account-wide SavedVariables.
+**Restore Defaults** restores the shipped list and leaves the checkbox as set.
+A blank custom list filters nothing.
+
+The shipped list has 41 entries.
+
+```text
+ah, ahh, ahhh, ahhhh, aha, ahem,
+hm, hmm, hmmm, hmmmm, hmmmmm,
+hrm, hmph, hmmph, hrmph,
+um, umm, erm, er,
+uh, uhh, huh, eh, ehh,
+bah, ha, hah, heh, hehe,
+oh, ooh, oooh, aww,
+ugh, argh, grr, grrr,
+pfft, phew, whew, bleh
+```
+
+When enabled, `SpeakStreaming` builds the case-insensitive lookup once per
+narration and passes it into `SanitizeSpeechText` after `BuildSpeechChunks`.
+Empty entries and duplicate matches have no effect. Matching uses literal
+tokens and preserves apostrophized and hyphenated words. Punctuation after
+a matched word, a standalone asterisk-wrapped expression, or a standalone block
+can authorize filtering. Whitespace alone between the matched word and the
+next word leaves it intact. The filter accepts optional whitespace before commas,
+periods, exclamation marks, question marks, and regular, spaced, or Unicode
+ellipses. It drops punctuation exclusive to a removed expression and keeps
+punctuation separating the surrounding speech. Changes apply to the next
+narration, once its speakable chunks are built.
 
 The controller keeps the splitter's original normalized sentences and indexes alongside
 sanitized speech sentences. Empty speech sentences are skipped without queuing a
@@ -956,7 +993,8 @@ the quest ID, stage and text. Gossip captures `npc` when its existing refresh
 hooks observe readable dialogue and associates the preparation with that
 dialogue's text and speaker name.
 
-Talking Head reuses two PlayerModels. The spare stays shown at zero alpha under
+With **Show Portrait** enabled, Talking Head lazily creates and reuses two
+PlayerModels. The spare stays shown at zero alpha under
 `UIParent` and binds immediately with `SetUnit(unit)`. At manual or automatic
 activation, the separate NPC inspection path still resolves the voice using
 `GetModelFileID()` and `UnitSex(unit)`. The source forwards its prepared portrait
@@ -977,6 +1015,17 @@ narration holds its own reference until STOP, replacement or completion. With
 Auto Close off, an accepted portrait can survive source closure as long as
 the client retains its model and the slot is still owned by that request.
 
+With **Show Portrait** disabled, Quest and Gossip skip portrait capture and
+confirmation, and opening skips slot promotion and the player portrait bind.
+The independent NPC inspection path still resolves model-based voices.
+Disabling clears staged models and invalidates their receipts without cancelling
+the dialogue or its accepted narration. A portrait already on screen stays
+attached until its presentation hides, then its slot is cleared. Re-enabling
+allows a new read of a still-current Quest or Gossip dialogue to capture and
+validate a fresh portrait before request acceptance. A queued request uses the
+preference at opening; if its receipt was invalidated, the portrait area can be
+blank. Opening never rebinds an NPC to replace a lost receipt.
+
 Earlier user checks in Forever and Retail showed that `SetUnit("npc")` renders
 the complete appearance and binding under a hidden parent can defer loading.
 FileDataID is a metadata check and cannot reconstruct appearance. The local
@@ -994,6 +1043,7 @@ recorders. Run from the addon root:
 
 ```sh
 lua Tests/TalkingHead.lua
+python Tests/Build.py ReleaseChecks.test_talking_head_layouts
 ```
 
 Also check preparation while the presentation root is hidden, the portrait's
@@ -1551,11 +1601,21 @@ the local export at
 `DevResources/BlizzardInterfaceCode/Interface/AddOns/Blizzard_FrameXML/TalkingHeadUI.xml`
 and sequencing from the adjacent `TalkingHeadUI.lua`. Out Loud does not instantiate
 Blizzard's live `TalkingHeadFrame` or attach its conversation/model mixins.
-The root retains size 570 by 155. Both clients center it horizontally,
-anchored to `UIParent`'s top with a Y offset of -60. Forever keeps scale 1.05 and
-`BACKGROUND` strata; Retail keeps scale 1 and `HIGH` strata.
-Faction atlas selection uses captured speaker data; name colors, text styling,
-and internal text anchors follow the Blizzard reference. Player portraits keep
+Both roots measure 570 by 155 UI units before client scaling. The independent
+`OutLoudTextOnlyTalkingHeadTemplate` uses the faction parchment atlas at its
+native dimensions. The visible parchment edge is 14 units inside the atlas.
+The Text Only viewport has 20 units of padding from the visible parchment on
+the left, right and bottom. The name starts 29 units below the frame top.
+Dialogue shares its left edge and starts 6 units below it. The left, right
+and bottom frame insets are 34 units, yielding a 502-unit viewport. The portrait
+viewport uses 28-unit right and bottom frame insets, yielding a 392-unit
+viewport. Both layouts hide the native scrollbar and use
+its controller for mouse-wheel steps. Both layouts are
+centered horizontally at `UIParent`'s top with a Y offset of -60, using scale
+1.05 in Forever and 1 in Retail. Both client configs use `BACKGROUND` strata.
+The layouts share the XML components for name, dialogue and background plus the
+Lua controller for spinner, scrolling, sentence progress and transitions.
+Faction atlases and name colors use captured speaker data. Player portraits keep
 `SetUnit("player")`; NPC portraits on both clients use the supplied NPC UnitToken
 through the shared `SetUnit` path described above.
 
@@ -1587,15 +1647,25 @@ delay plus duration, in seconds.
 | Name sheen | 0.285714 + 0.285714 | 0.571429 + 0.285714 | Scale 0.285714 + 0.142857 |
 | Text sheen | 0.428571 + 0.285714 | 0.714286 + 0.285714 | Scale 0.428571 + 0.142857 |
 
-`Hide()` stops entrance effects and runs the five Blizzard-style `Close` groups,
-which fade the model/backdrop, portrait, background, name, text/scrollbar, and close
-button over 0.50 seconds. The text/scrollbar exit starts from its current opacity,
+The text-only entrance keeps the background, name, text, close button and two
+sheen tracks at their original timings. Each sheen spans its own anchor region
+plus 8 units at each side and retains its original height and vertical offset.
+The portrait fade and its top and side glows belong to the portrait layout.
+The text sheen still finishes at 1.0 seconds in both layouts. The shared sentence
+transitions fade out and in for 0.08 seconds each.
+
+`Hide()` stops entrance effects and runs the selected layout's `Close` groups
+over 0.50 seconds. The text/scrollbar exit starts from its current opacity,
 including when opening or a sentence fade is interrupted. The main close group's completion hides the root.
 Repeated Hide calls keep the running exit. Show only runs in `Closed`, resets
 alpha and animation transforms, promotes the prepared portrait, prepares the text,
 and starts a fresh entrance.
 Opening start submits speech immediately; entrance completion only changes
 visual state and applies any buffered text progress.
+**Show Portrait** is stored in each client's existing account-wide
+SavedVariables table and defaults to true for new and existing profiles. The
+controller selects the layout when opening a request. Changing the option
+during playback or exit leaves the current layout in place through close.
 Unused name/text `Fadeout` groups have been removed; Out Loud does not perform
 Blizzard's automatic conversation-line transitions.
 Conversation timers, sound playback, and model animation kits requiring

@@ -9,6 +9,15 @@ Database.SingleVoiceAssignments = {
 }
 
 Database.NarrationSources = { "quest", "gossip", "itemText" }
+Database.DefaultFilteredWords = "ah, ahh, ahhh, ahhhh, aha, ahem, "
+    .. "hm, hmm, hmmm, hmmmm, hmmmmm, "
+    .. "hrm, hmph, hmmph, hrmph, "
+    .. "um, umm, erm, er, "
+    .. "uh, uhh, huh, eh, ehh, "
+    .. "bah, ha, hah, heh, hehe, "
+    .. "oh, ooh, oooh, aww, "
+    .. "ugh, argh, grr, grrr, "
+    .. "pfft, phew, whew, bleh"
 
 Database.AutoNarrationDelay = {
     DEFAULT = 2,
@@ -113,6 +122,7 @@ function Database:Initialize()
     db.singleVoiceAssignment = NormalizeSingleVoiceAssignment(db.singleVoiceAssignment)
     db.autoNarrationDelay = NormalizeAutoNarrationDelay(db.autoNarrationDelay)
     db.speechRate = NormalizeSpeechRate(db.speechRate)
+    if db.showPortrait == nil then db.showPortrait = true end
 
     self.DB = db
     OutLoud.DB = db
@@ -251,10 +261,35 @@ function Database:SetAutoNarrationDelay(delay)
     self.DB.autoNarrationDelay = NormalizeAutoNarrationDelay(delay)
 end
 
+function Database:GetShowPortrait()
+    return self.DB.showPortrait ~= false
+end
+
+function Database:SetShowPortrait(enabled)
+    self.DB.showPortrait = enabled == true
+end
+
 function Database:GetSpeechRate()
     return NormalizeSpeechRate(self.DB.speechRate)
 end
 
 function Database:SetSpeechRate(rate)
     self.DB.speechRate = NormalizeSpeechRate(rate)
+end
+
+function Database:GetSpeechFilterEnabled()
+    return self.DB.speechFilterEnabled == true
+end
+
+function Database:SetSpeechFilterEnabled(enabled)
+    self.DB.speechFilterEnabled = enabled == true
+end
+
+function Database:GetFilteredWords()
+    local words = self.DB.filteredWords
+    return type(words) == "string" and words or self.DefaultFilteredWords
+end
+
+function Database:SetFilteredWords(words)
+    self.DB.filteredWords = words
 end

@@ -49,7 +49,10 @@ local function Harness(client, auto, delay)
         return portrait
     end
     function head:ReleaseDialoguePortrait(portrait) portrait.dialogue = nil end
-    function head:ConfirmPortrait(portrait, info)
+    function head:GetDialoguePortrait(dialogue, unit, info)
+        local portrait = dialogue.portrait
+        if not portrait then return end
+        Equal(unit, portrait.unit)
         Equal(info.name, portrait.name)
         portrait.modelFileID = info.modelFileID
         return portrait

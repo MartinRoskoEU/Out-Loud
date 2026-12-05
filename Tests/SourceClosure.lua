@@ -67,7 +67,7 @@ local function Harness(client, auto)
         test.portraits[#test.portraits + 1] = portrait
         return portrait
     end
-    function head:ConfirmPortrait(portrait) return portrait end
+    function head:GetDialoguePortrait(dialogue) return dialogue.portrait end
     function head:ReleaseDialoguePortrait(portrait) portrait.dialogue = nil end
     function head:ReleasePortrait(portrait)
         if not portrait.dialogue and not portrait.request then portrait.released = true end

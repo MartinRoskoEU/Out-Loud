@@ -218,8 +218,10 @@ function QuestIntegration:SpeakCurrentText(automatic)
         speakerUnit = "player"
     end
     local dialogue = self.Dialogue
-    local portrait = speakerUnit == "questnpc" and dialogue and self:IsDialogueCurrent(dialogue) and dialogue.portrait
-    if portrait then portrait = OutLoud.UI.TalkingHead:ConfirmPortrait(portrait, info) end
+    local portrait
+    if speakerUnit == "questnpc" and dialogue and self:IsDialogueCurrent(dialogue) then
+        portrait = OutLoud.UI.TalkingHead:GetDialoguePortrait(dialogue, speakerUnit, info)
+    end
     return OutLoud.Narration:Speak(speakerUnit, text, voiceID, displayTitle, "Quest",
         info.modelFileID, nil, self, automatic, portrait or nil)
 end

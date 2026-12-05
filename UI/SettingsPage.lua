@@ -141,10 +141,18 @@ function SettingsPage:UpdateScrollLayout()
     if self.TTSVolumeDescription then
         self.TTSVolumeDescription:SetWidth(descriptionWidth)
     end
+    if self.ShowPortraitDescription then
+        self.ShowPortraitDescription:SetWidth(descriptionWidth)
+    end
+    if self.SpeechFilterDescription then
+        self.SpeechFilterDescription:SetWidth(descriptionWidth)
+        self.FilteredWordsField:SetWidth(descriptionWidth)
+    end
 
-    local lastDescription = self.TTSVolumeDescription or self.TTSSeparatorSoundDescription
+    local lastDescription = self.ShowPortraitDescription or self.TTSVolumeDescription or self.TTSSeparatorSoundDescription
         or self.SpeechRateDescription or self.AutoNarrationDelayDescription or self.AutoNarrateDescription
-    local top, bottom = content:GetTop(), lastDescription:GetBottom()
+    local lastControl = self.FilteredWordsReset or lastDescription
+    local top, bottom = content:GetTop(), lastControl:GetBottom()
     if top and bottom then
         content:SetHeight(math.max(1, top - bottom + 24))
     end
@@ -829,4 +837,92 @@ function SettingsPage:CreateReadingSection(anchor)
     self:CreateSpeechRateControl(self.AutoCloseDescription)
     self:CreateTTSSeparatorSoundControl(self.SpeechRateDescription)
     self:CreateTTSVolumeControl(self.TTSSeparatorSoundDescription)
+    self:CreateTalkingHeadSection(self.TTSVolumeDescription)
+    self:CreateSpeechFilterSection(self.ShowPortraitDescription)
+end
+
+function SettingsPage:CreateTalkingHeadSection(anchor)
+    local header = CreateFrame("Frame", nil, self.Content, "SettingsListSectionHeaderTemplate")
+    header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -31, -24)
+    header:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -24)
+    header.Title:SetText("Talking Head")
+
+    local button = self:CreateCheckbox(header, "Show Portrait",
+        function() return OutLoud.Database:GetShowPortrait() end,
+        function(value) OutLoud.Database:SetShowPortrait(value) end)
+    button:ClearAllPoints()
+    button:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 10, -18)
+
+    local description = self.Content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    description:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 21, -5)
+    description:SetWidth(620)
+    description:SetJustifyH("LEFT")
+    description:SetJustifyV("TOP")
+    description:SetWordWrap(true)
+    description:SetText("Display the speaker's portrait in the Talking Head window.")
+    self.ShowPortraitDescription = description
+end
+
+function SettingsPage:CreateSpeechFilterSection(anchor)
+    local database = OutLoud.Database
+    local header = CreateFrame("Frame", nil, self.Content, "SettingsListSectionHeaderTemplate")
+    header:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -31, -24)
+    header:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -24)
+    header.Title:SetText("Speech Filter")
+
+    local enabled = self:CreateCheckbox(header, "Enable Speech Filter",
+        function() return database:GetSpeechFilterEnabled() end,
+        function(value) database:SetSpeechFilterEnabled(value) end)
+    enabled:ClearAllPoints()
+    enabled:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 10, -18)
+
+    local description = self.Content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    description:SetPoint("TOPLEFT", enabled, "BOTTOMLEFT", 21, -5)
+    description:SetWidth(620)
+    description:SetJustifyH("LEFT")
+    description:SetJustifyV("TOP")
+    description:SetWordWrap(true)
+    description:SetText("Exclude selected words from speech synthesis while keeping them visible in the original dialogue text.")
+
+    local label = self.Content:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    label:SetPoint("TOPLEFT", description, "BOTTOMLEFT", -21, -18)
+    label:SetText("Filtered Words")
+
+    -- Both templates define OnLoad. Keep the backdrop separate so the editor initializes its scroll view.
+    local field = CreateFrame("Frame", nil, self.Content, "BackdropTemplate")
+    field:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -8)
+    field:SetSize(620, 84)
+    field:SetBackdrop({
+        bgFile = "Interface\\Buttons\\WHITE8X8",
+        edgeFile = "Interface\\Buttons\\WHITE8X8",
+        edgeSize = 1,
+    })
+    field:SetBackdropColor(0, 0, 0, 0.45)
+    field:SetBackdropBorderColor(0.35, 0.35, 0.35, 1)
+
+    local editor = CreateFrame("Frame", nil, field, "ScrollingEditBoxTemplate")
+    editor:SetAllPoints(field)
+    editor:EnableMouse(true)
+    editor:SetTextInsets(8, 8, 6, 6)
+    editor:SetText(database:GetFilteredWords())
+    editor:HookScript("OnShow", function()
+        editor:SetText(database:GetFilteredWords())
+    end)
+    editor:RegisterCallback("OnTextChanged", function(_, editBox)
+        local words = editBox:GetText()
+        if words ~= database:GetFilteredWords() then database:SetFilteredWords(words) end
+    end, self)
+
+    local reset = CreateFrame("Button", nil, self.Content, "UIPanelButtonTemplate")
+    reset:SetSize(128, 22)
+    reset:SetPoint("TOPLEFT", field, "BOTTOMLEFT", 0, -8)
+    reset:SetText("Restore Defaults")
+    reset:SetScript("OnClick", function()
+        database:SetFilteredWords(nil)
+        editor:SetText(database:GetFilteredWords())
+    end)
+
+    self.SpeechFilterDescription = description
+    self.FilteredWordsField = field
+    self.FilteredWordsReset = reset
 end

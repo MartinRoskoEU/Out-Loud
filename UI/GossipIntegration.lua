@@ -150,8 +150,10 @@ function GossipIntegration:SpeakCurrentText(automatic)
         return
     end
 
-    local portrait = speakerUnit == "npc" and dialogue.portrait
-    if portrait then portrait = OutLoud.UI.TalkingHead:ConfirmPortrait(portrait, info) end
+    local portrait
+    if speakerUnit == "npc" then
+        portrait = OutLoud.UI.TalkingHead:GetDialoguePortrait(dialogue, speakerUnit, info)
+    end
     return OutLoud.Narration:Speak(speakerUnit, text, voiceID, displayTitle, "Gossip",
         info.modelFileID, nil, self, automatic, portrait or nil)
 end

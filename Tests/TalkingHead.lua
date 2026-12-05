@@ -35,7 +35,9 @@ assert(xml:find('<Alpha childKey="Model" duration="0.428571"', 1, true))
 assert(xml:find('<Alpha childKey="Model" startDelay="0" duration="0.5"', 1, true))
 local rootShow = assert(head:find("self.Frame:Show()", 1, true))
 local promote = assert(head:find("pcall(self.ShowPortrait, self, speaker)", rootShow, true))
-local animations = assert(head:find("for _, group in ipairs(self.FadeInGroups) do", promote, true))
+local animations = assert(head:find("for _, group in ipairs(self.View.FadeInGroups) do", promote, true))
+assert(head:sub(rootShow, promote):find("if showPortrait then", 1, true),
+    "Text-only opening bypasses portrait promotion, including the player bind")
 assert(head:find("onOpening(transition)", animations, true),
     "Promote before animating and submitting, without a model-load callback")
 assert(head:find("self:ParkPortrait()\n        self.Frame:Hide()", 1, true),
@@ -56,25 +58,45 @@ for _, client in ipairs({ { "Forever", "Forever" }, { "Mainline", "Retail" } }) 
     assert(toc:find("Clients/" .. client[2] .. "/VoiceMappings.lua", 1, true),
         "Keep each client's voice catalog")
 end
+local textOnly = assert(xml:match('<Frame name="OutLoudTextOnlyTalkingHeadTemplate".*'))
+assert(textOnly:find('<Size x="570" y="155" />', 1, true))
+for _, key in ipairs({ "Model", "PortraitFrame", "PortraitBg", "Glow_TopBar", "Glow_LeftBar", "Glow_RightBar" }) do
+    assert(not textOnly:find(key, 1, true), "Keep text-only layout free of " .. key)
+end
+for _, key in ipairs({ "NameFrame", "TextFrame", "BackgroundFrame", "CloseButton", "Sheen", "TextSheen" }) do
+    assert(textOnly:find('parentKey="' .. key .. '"', 1, true), "Keep " .. key .. " in the text-only layout")
+end
+assert(textOnly:find('startDelay="0.714286" duration="0.285714"', 1, true), "Entrance retains one second")
+assert(textOnly:find('childKey="CloseButton" startDelay="0" duration="0.5"', 1, true))
 
 local suppliedUnit = "questnpc"
+local showPortrait = false
 local environment = setmetatable({
     UIParent = {},
     UnitExists = function(unit) return unit == suppliedUnit end,
     UnitName = function() return "Supplied speaker" end,
     UnitFactionGroup = function() return "Alliance" end,
 }, { __index = _G })
-local addon = { UI = {} }
+local addon = { UI = {}, Database = { GetShowPortrait = function() return showPortrait end } }
 local chunk = assert(loadfile("UI/TalkingHead.lua"))
 setfenv(chunk, environment)
 chunk("OutLoud", addon)
 local talkingHead = addon.UI.TalkingHead
-function talkingHead:Initialize() end
-talkingHead.Portrait = {
+assert(talkingHead:PreparePortrait("questnpc") == nil and not talkingHead.PortraitSlots,
+    "A valid unit in text-only mode still skips all portrait allocation")
+local closing = {}
+talkingHead.State, talkingHead.Transition = "Closing", closing
+local opened, reason = talkingHead:Show({ unit = "player" }, "Supplied text")
+assert(opened == false and reason == "talking-head-busy" and talkingHead.Transition == closing,
+    "A different preference cannot open over the outgoing presentation")
+talkingHead.State, talkingHead.Transition = "Closed", nil
+showPortrait = true
+local container = {
     GetFrameLevel = function() return 1 end,
     Show = function(self) self.shown = true end,
     Hide = function(self) self.shown = false end,
 }
+talkingHead.Frame = { MainFrame = { Model = container } }
 local function Slot()
     local model = { bindings = 0, clears = 0 }
     function model:ClearModel() self.clears = self.clears + 1 end
@@ -111,10 +133,10 @@ talkingHead:ParkPortrait()
 assert(first.model.clears == 2 and first.model.parent == environment.UIParent)
 suppliedUnit = nil
 talkingHead:ShowPortrait({ unit = "npc", portrait = obsolete })
-assert(not talkingHead.Portrait.shown and talkingHead.ActivePortrait == nil)
+assert(not container.shown and talkingHead.ActivePortrait == nil)
 second.model.suppliedID = 42
 talkingHead:ShowPortrait({ unit = "npc", portrait = incoming })
-assert(not talkingHead.Portrait.shown, "A different model ID cannot be promoted")
+assert(not container.shown, "A different model ID cannot be promoted")
 second.model.suppliedID = 84
 talkingHead:ShowPortrait({ unit = "npc", portrait = incoming })
 assert(talkingHead.ActivePortrait == second and second.model.bindings == 2,
@@ -125,4 +147,31 @@ talkingHead:ParkPortrait()
 assert(second.portrait == nil and talkingHead.LatestPortrait == nil,
     "Releasing the newest slot drops its last ownership reference")
 
-print("PASS: shared portrait source contracts and slot ownership; native integration not exercised")
+suppliedUnit = "npc"
+local visible = talkingHead:PreparePortrait("npc")
+talkingHead:ShowPortrait({ unit = "npc", portrait = visible })
+local pending = talkingHead:PreparePortrait("npc")
+local accepted = {}
+pending.request = accepted
+local activeSlot, pendingSlot = visible.slot, pending.slot
+local activeClears, pendingClears = activeSlot.model.clears, pendingSlot.model.clears
+showPortrait = false
+talkingHead:DiscardPreparedPortraits()
+assert(pendingSlot.model.clears == pendingClears + 1 and pendingSlot.portrait == nil)
+assert(pending.request == accepted, "Discarding a model cannot cancel its accepted narration")
+assert(talkingHead.ActivePortrait == activeSlot and activeSlot.model.clears == activeClears)
+assert(activeSlot.portrait == nil, "The outgoing model remains visible but its receipt cannot be reused")
+local dialogue = { portrait = pending }
+assert(talkingHead:GetDialoguePortrait(dialogue, "npc", pending) == nil)
+assert(talkingHead.LatestPortrait == nil)
+talkingHead:ParkPortrait()
+assert(activeSlot.model.clears == activeClears + 1 and talkingHead.ActivePortrait == nil)
+showPortrait = true
+local fresh = talkingHead:GetDialoguePortrait(dialogue, "npc", { name = pending.name, modelFileID = 42 })
+assert(fresh and fresh == dialogue.portrait and fresh ~= pending,
+    "Re-enabling captures a fresh receipt from the current dialogue")
+pending.request = nil
+talkingHead:ReleasePortrait(pending)
+assert(fresh.slot.portrait == fresh, "Late release of an invalidated receipt cannot clear a fresh binding")
+
+print("PASS: two presentation source contracts, lazy portrait capture and slot ownership; native integration not exercised")

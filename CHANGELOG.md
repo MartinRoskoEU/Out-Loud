@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 — Forever and Retail
+
+See the [0.1.5 release notes](docs/releases/0.1.5.md) for the optional
+Text Only Talking Head, customizable Speech Filter, and scrolling updates.
+
 ## 0.1.4 — Forever and Retail
 
 See the [0.1.4 release notes](docs/releases/0.1.4.md) for shared changes,

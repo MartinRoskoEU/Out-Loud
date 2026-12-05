@@ -3,89 +3,92 @@
      Name/text timer offsets from TalkingHeadUI.lua are cancellable animation delays.
      Entrance timings are scaled by 4/7 and all exit tracks run for 0.5 seconds. -->
 <Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/ ..\Blizzard_SharedXML\UI.xsd">
+    <Frame name="OutLoudTalkingHeadNameFrameTemplate" virtual="true" setAllPoints="true" useParentLevel="true">
+        <Layers>
+            <Layer level="ARTWORK">
+                <FontString parentKey="Name" inherits="Fancy22Font" alpha="0.01" justifyH="LEFT">
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-42" y="0" />
+                    </Anchors>
+                    <Color r="1" g=".82" b="0" />
+                </FontString>
+            </Layer>
+        </Layers>
+        <Animations>
+            <AnimationGroup parentKey="Fadein" setToFinalAlpha="true">
+                <Alpha childKey="Name" startDelay="0.285714" duration="0.142857" order="1" fromAlpha="0" toAlpha="1" />
+            </AnimationGroup>
+            <AnimationGroup parentKey="Close" setToFinalAlpha="true">
+                <Alpha childKey="Name" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
+            </AnimationGroup>
+        </Animations>
+    </Frame>
+    <!-- Text and native scrollbar inherit one animated opacity. -->
+    <Frame name="OutLoudTalkingHeadTextFrameTemplate" virtual="true" setAllPoints="true" useParentLevel="true" alpha="0">
+        <Frames>
+            <ScrollFrame parentKey="Scroll">
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeKey="$parent.$parent.NameFrame.Name" relativePoint="BOTTOMLEFT" x="0" y="-3" />
+                    <!-- Reserve a narrow gutter for the native scrollbar. -->
+                    <Anchor point="BOTTOMRIGHT" x="-64" y="18" />
+                </Anchors>
+                <ScrollChild>
+                    <Frame parentKey="Content">
+                        <Size x="1" y="1" />
+                        <Layers>
+                            <Layer level="ARTWORK">
+                                <FontString parentKey="Text" inherits="GameFontHighlightLarge" justifyH="LEFT" justifyV="TOP">
+                                    <Anchors>
+                                        <Anchor point="TOPLEFT" />
+                                    </Anchors>
+                                    <Color r="1" g="1" b="1" />
+                                </FontString>
+                            </Layer>
+                        </Layers>
+                    </Frame>
+                </ScrollChild>
+            </ScrollFrame>
+        </Frames>
+        <Animations>
+            <AnimationGroup parentKey="Fadein" setToFinalAlpha="true">
+                <Alpha parentKey="Alpha" startDelay="0.428571" duration="0.142857" order="1" fromAlpha="0" toAlpha="1" />
+            </AnimationGroup>
+            <AnimationGroup parentKey="Close" setToFinalAlpha="true">
+                <Alpha parentKey="Alpha" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
+            </AnimationGroup>
+            <AnimationGroup parentKey="SentenceOut" setToFinalAlpha="true">
+                <Alpha parentKey="Alpha" duration="0.08" order="1" fromAlpha="1" toAlpha="0" />
+            </AnimationGroup>
+            <AnimationGroup parentKey="SentenceIn" setToFinalAlpha="true">
+                <Alpha parentKey="Alpha" duration="0.08" order="1" fromAlpha="0" toAlpha="1" />
+            </AnimationGroup>
+        </Animations>
+    </Frame>
+    <Frame name="OutLoudTalkingHeadBackgroundFrameTemplate" virtual="true" setAllPoints="true" useParentLevel="true">
+        <Layers>
+            <Layer level="BACKGROUND">
+                <Texture parentKey="TextBackground" hidden="false" alpha="0.01" alphaMode="BLEND" atlas="TalkingHeads-TextBackground" useAtlasSize="true">
+                    <Anchors>
+                        <Anchor point="CENTER" />
+                    </Anchors>
+                </Texture>
+            </Layer>
+        </Layers>
+        <Animations>
+            <AnimationGroup parentKey="Fadein" setToFinalAlpha="true">
+                <Alpha childKey="TextBackground" startDelay="0.228571" duration="0.428571" order="1" fromAlpha="0" toAlpha="1" />
+            </AnimationGroup>
+            <AnimationGroup parentKey="Close" setToFinalAlpha="true">
+                <Alpha childKey="TextBackground" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
+            </AnimationGroup>
+        </Animations>
+    </Frame>
     <Frame name="OutLoudTalkingHeadTemplate" virtual="true" hidden="true" frameStrata="BACKGROUND" frameLevel="1">
         <Size x="570" y="155" />
         <Frames>
-            <Frame parentKey="NameFrame" setAllPoints="true" useParentLevel="true">
-                <Layers>
-                    <Layer level="ARTWORK">
-                        <FontString parentKey="Name" inherits="Fancy22Font" alpha="0.01" justifyH="LEFT">
-                            <Anchors>
-                                <Anchor point="RIGHT" x="-42" y="0" />
-                            </Anchors>
-                            <Color r="1" g=".82" b="0" />
-                        </FontString>
-                    </Layer>
-                </Layers>
-                <Animations>
-                    <AnimationGroup parentKey="Fadein" setToFinalAlpha="true">
-                        <Alpha childKey="Name" startDelay="0.285714" duration="0.142857" order="1" fromAlpha="0" toAlpha="1" />
-                    </AnimationGroup>
-                    <AnimationGroup parentKey="Close" setToFinalAlpha="true">
-                        <Alpha childKey="Name" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
-                    </AnimationGroup>
-                </Animations>
-            </Frame>
-            <!-- Text and native scrollbar inherit one animated opacity. -->
-            <Frame parentKey="TextFrame" setAllPoints="true" useParentLevel="true" alpha="0">
-                <Frames>
-                    <ScrollFrame parentKey="Scroll">
-                        <Anchors>
-                            <Anchor point="TOPLEFT" relativeKey="$parent.$parent.NameFrame.Name" relativePoint="BOTTOMLEFT" x="0" y="-3" />
-                            <!-- Reserve a narrow gutter for the native scrollbar. -->
-                            <Anchor point="BOTTOMRIGHT" x="-64" y="18" />
-                        </Anchors>
-                        <ScrollChild>
-                            <Frame parentKey="Content">
-                                <Size x="1" y="1" />
-                                <Layers>
-                                    <Layer level="ARTWORK">
-                                        <FontString parentKey="Text" inherits="GameFontHighlightLarge" justifyH="LEFT" justifyV="TOP">
-                                            <Anchors>
-                                                <Anchor point="TOPLEFT" />
-                                            </Anchors>
-                                            <Color r="1" g="1" b="1" />
-                                        </FontString>
-                                    </Layer>
-                                </Layers>
-                            </Frame>
-                        </ScrollChild>
-                    </ScrollFrame>
-                </Frames>
-                <Animations>
-                    <AnimationGroup parentKey="Fadein" setToFinalAlpha="true">
-                        <Alpha parentKey="Alpha" startDelay="0.428571" duration="0.142857" order="1" fromAlpha="0" toAlpha="1" />
-                    </AnimationGroup>
-                    <AnimationGroup parentKey="Close" setToFinalAlpha="true">
-                        <Alpha parentKey="Alpha" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
-                    </AnimationGroup>
-                    <AnimationGroup parentKey="SentenceOut" setToFinalAlpha="true">
-                        <Alpha parentKey="Alpha" duration="0.08" order="1" fromAlpha="1" toAlpha="0" />
-                    </AnimationGroup>
-                    <AnimationGroup parentKey="SentenceIn" setToFinalAlpha="true">
-                        <Alpha parentKey="Alpha" duration="0.08" order="1" fromAlpha="0" toAlpha="1" />
-                    </AnimationGroup>
-                </Animations>
-            </Frame>
-            <Frame parentKey="BackgroundFrame" setAllPoints="true" useParentLevel="true">
-                <Layers>
-                    <Layer level="BACKGROUND">
-                        <Texture parentKey="TextBackground" hidden="false" alpha="0.01" alphaMode="BLEND" atlas="TalkingHeads-TextBackground" useAtlasSize="true">
-                            <Anchors>
-                                <Anchor point="CENTER" />
-                            </Anchors>
-                        </Texture>
-                    </Layer>
-                </Layers>
-                <Animations>
-                    <AnimationGroup parentKey="Fadein" setToFinalAlpha="true">
-                        <Alpha childKey="TextBackground" startDelay="0.228571" duration="0.428571" order="1" fromAlpha="0" toAlpha="1" />
-                    </AnimationGroup>
-                    <AnimationGroup parentKey="Close" setToFinalAlpha="true">
-                        <Alpha childKey="TextBackground" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
-                    </AnimationGroup>
-                </Animations>
-            </Frame>
+            <Frame parentKey="NameFrame" inherits="OutLoudTalkingHeadNameFrameTemplate" />
+            <Frame parentKey="TextFrame" inherits="OutLoudTalkingHeadTextFrameTemplate" />
+            <Frame parentKey="BackgroundFrame" inherits="OutLoudTalkingHeadBackgroundFrameTemplate" />
             <Frame parentKey="PortraitFrame" setAllPoints="true">
                 <Layers>
                     <Layer level="OVERLAY">
@@ -201,6 +204,57 @@
                     <AnimationGroup parentKey="Close" setToFinalAlpha="true">
                         <Alpha childKey="Model" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
                         <Alpha childKey="Model.PortraitBg" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
+                        <Alpha childKey="CloseButton" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
+                    </AnimationGroup>
+                </Animations>
+            </Frame>
+        </Frames>
+    </Frame>
+    <Frame name="OutLoudTextOnlyTalkingHeadTemplate" virtual="true" hidden="true" frameStrata="BACKGROUND" frameLevel="1">
+        <Size x="570" y="155" />
+        <Frames>
+            <Frame parentKey="NameFrame" inherits="OutLoudTalkingHeadNameFrameTemplate" />
+            <Frame parentKey="TextFrame" inherits="OutLoudTalkingHeadTextFrameTemplate" />
+            <Frame parentKey="BackgroundFrame" inherits="OutLoudTalkingHeadBackgroundFrameTemplate" />
+            <Frame parentKey="MainFrame" setAllPoints="true" useParentLevel="true">
+                <Layers>
+                    <Layer level="OVERLAY">
+                        <Texture parentKey="Sheen" hidden="false" alpha="0.01" alphaMode="ADD" atlas="TalkingHeads-Glow-Sheen" useAtlasSize="true">
+                            <Anchors>
+                                <Anchor point="LEFT" relativeKey="$parent.$parent.NameFrame.Name" x="-8" />
+                                <Anchor point="RIGHT" relativeKey="$parent.$parent.NameFrame.Name" x="8" />
+                            </Anchors>
+                        </Texture>
+                        <Texture parentKey="TextSheen" hidden="false" alpha="0.01" alphaMode="ADD" atlas="TalkingHeads-Glow-TextSheen" useAtlasSize="true">
+                            <Anchors>
+                                <Anchor point="LEFT" relativeKey="$parent.$parent.TextFrame.Scroll" x="-8" y="16" />
+                                <Anchor point="RIGHT" relativeKey="$parent.$parent.TextFrame.Scroll" x="8" y="16" />
+                            </Anchors>
+                        </Texture>
+                    </Layer>
+                </Layers>
+                <Frames>
+                    <Button parentKey="CloseButton" inherits="UIPanelCloseButtonNoScripts" alpha="0.01">
+                        <Anchors>
+                            <Anchor point="TOPRIGHT" x="-12" y="-12" />
+                        </Anchors>
+                    </Button>
+                </Frames>
+                <Animations>
+                    <AnimationGroup parentKey="TalkingHeadsInAnim" setToFinalAlpha="true">
+                        <Alpha childKey="Sheen" startDelay="0.285714" duration="0.285714" order="1" fromAlpha="0" toAlpha="0.7" />
+                        <Scale childKey="Sheen" startDelay="0.285714" duration="0.142857" order="1" fromScaleX="0.25" fromScaleY="1" toScaleX="1" toScaleY="1">
+                            <Origin point="LEFT" />
+                        </Scale>
+                        <Alpha childKey="Sheen" startDelay="0.571429" duration="0.285714" order="1" fromAlpha="0.7" toAlpha="0" />
+                        <Alpha childKey="TextSheen" startDelay="0.428571" duration="0.285714" order="1" fromAlpha="0" toAlpha="0.7" />
+                        <Scale childKey="TextSheen" startDelay="0.428571" duration="0.142857" order="1" fromScaleX="0.25" fromScaleY="1" toScaleX="1" toScaleY="1">
+                            <Origin point="LEFT" />
+                        </Scale>
+                        <Alpha childKey="TextSheen" startDelay="0.714286" duration="0.285714" order="1" fromAlpha="0.7" toAlpha="0" />
+                        <Alpha childKey="CloseButton" startDelay="0.428571" duration="0.428571" order="1" fromAlpha="0" toAlpha="1" />
+                    </AnimationGroup>
+                    <AnimationGroup parentKey="Close" setToFinalAlpha="true">
                         <Alpha childKey="CloseButton" startDelay="0" duration="0.5" order="1" fromAlpha="1" toAlpha="0" />
                     </AnimationGroup>
                 </Animations>

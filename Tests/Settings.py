@@ -64,7 +64,7 @@ class SeparatorSettingChecks(unittest.TestCase):
             "function SettingsPage:UpdateVoiceWidths", 1
         )[0]
         self.assertIn("self.TTSSeparatorSoundDescription:SetWidth(descriptionWidth)", layout)
-        self.assertIn("local lastDescription = self.TTSVolumeDescription or self.TTSSeparatorSoundDescription", layout)
+        self.assertRegex(layout, r"local lastDescription = .*self\.TTSVolumeDescription or self\.TTSSeparatorSoundDescription")
         self.assertIn('description:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 21, -5)', CONTROL)
         self.assertIn("description:SetWordWrap(true)", CONTROL)
 
@@ -98,7 +98,7 @@ class VolumeSettingChecks(unittest.TestCase):
         )[0]
         self.assertIn("self:CreateTTSVolumeControl(self.TTSSeparatorSoundDescription)", PAGE)
         self.assertIn("self.TTSVolumeDescription:SetWidth(descriptionWidth)", layout)
-        self.assertIn("local lastDescription = self.TTSVolumeDescription or", layout)
+        self.assertIn("self.ShowPortraitDescription or self.TTSVolumeDescription or", layout)
 
     def test_only_slider_handler_writes_native_volume(self):
         writers = []
