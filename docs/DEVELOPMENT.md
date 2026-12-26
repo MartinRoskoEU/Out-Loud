@@ -45,8 +45,8 @@ python tools/package.py --client Forever
 python tools/package.py --client Retail
 ```
 
-With both TOCs at 0.1.5, the default command produces
-`dist/OutLoud-Forever-0.1.5.zip` and `dist/OutLoud-Retail-0.1.5.zip`, plus a
+With both TOCs at 0.1.6, the default command produces
+`dist/OutLoud-Forever-0.1.6.zip` and `dist/OutLoud-Retail-0.1.6.zip`, plus a
 `.manifest.json` beside each ZIP. Every archive
 contains only the `OutLoud/` directory with its selected TOC, required client files,
 shared runtime/UI resources, diagnostics, README, MIT license, and `assets/OutLoud-64.png`.
@@ -242,16 +242,18 @@ it unregisters and clears its handler when the required Blizzard UI globals exis
 - Each client's global `singleVoiceAssignment` is `"allCharacters"` (default,
   including invalid values) or `"perCharacter"`. The assignment choice is shared
   across that client's characters; it applies only to Single Voice narration.
-  The original global `singleVoice` remains unchanged when adding this feature.
+  The client-wide `narratorByGender` flag defaults to false (One Voice).
+  Male & Female uses `maleNarratorVoice` and `femaleNarratorVoice` independently
+  of `singleVoice`. All three use the same name-based records and scope rules.
   Forever declares `OutLoudCharacterDB` and Retail declares
   `OutLoudRetailCharacterDB` in `SavedVariablesPerCharacter`; their configurations
   select the same names. WoW provides the current character's table, so no character
   names, GUID registry, deletion tracking, or cleanup are needed.
-  An explicit dropdown selection writes `CharacterDB.singleVoice` in Per
-  Character mode. `Database:GetSingleVoice()` returns that override when present,
+  An explicit dropdown selection writes the corresponding character key in Per
+  Character mode. `Database:GetSingleVoice(sex)` returns that override when present,
   otherwise the current global voice, without saving an inherited value. Voice ID
   zero is a valid current ID. `SetSingleVoice()` writes the selected scope only;
-  switching scope writes no voice values. `ResetCharacterSingleVoice()` removes
+  switching scope writes no voice values. `ResetCharacterSingleVoice(sex)` removes
   the override and resumes inheritance. Choosing "Not set" in Per Character mode
   stores `false`, an explicit empty override. A missing/ambiguous personal voice
   also becomes `false`, so it cannot silently fall back to the global narrator.
@@ -274,11 +276,13 @@ it unregisters and clears its handler when the required Blizzard UI globals exis
   voices return no voice, with a reason; there is no fallback for custom races.
 
 Both resolvers select the assignment mode inside `VoiceSelection`. Single Voice
-uses `Database:GetSingleVoice()` and checks it against the existing
-`TTS:GetVoices()` enumeration. It requires no family/race/gender lookup and
-returns `single-voice-not-set` for an unset, missing or ambiguous selection,
-without choosing a replacement voice.
-The existing resolver paths remain unchanged. Presentation is selected separately:
+uses `Database:GetSingleVoice(sex)` without requiring a model or family.
+One Voice passes nil and skips gender lookup. Male & Female uses `UnitSex`
+on `questnpc` or `npc`. An absent NPC or unresolved NPC gender uses the
+player's gender, as do Quest Log and item pages. An unresolved player gender
+returns `unknown-sex`. An unset, missing or ambiguous required voice returns
+`single-voice-not-set` without switching to another narrator.
+Presentation is selected separately:
 Single Voice QuestFrame narration always shows the player model and captured quest
 title. Multiple Voices keeps NPC model/name presentation and player fallback.
 Quest Log always shows the player model and captured quest title in both modes.
@@ -328,8 +332,9 @@ ordering still require in-game verification.
 
 The Voices section's Single/Multiple Voice group and the Single Voice assignment
 scope group use the existing `UIRadioButtonTemplate`. Scope controls are disabled
-in Multiple Voices mode. The one existing narrator dropdown reads the effective
-voice and refreshes immediately after a scope change, selection, or reset. The
+in Multiple Voices mode. The narrator mode shows either one shared dropdown
+or separate male and female dropdowns. Each refreshes after a scope change,
+selection, or reset. The
 Reset to Global button is enabled only in Single Voice / Per Character mode with
 an override (including explicit `Not set`). Family voice controls keep their layout.
 Both configuration areas stay visible. `ComboBox:SetEnabled()` delegates to
@@ -1513,8 +1518,8 @@ model remains separate. A failed/unready model uses the existing player fallback
 without guessing a previous model or delaying speech.
 
 On manual or automatic activation, gossip captures current text and the NPC name. Single Voice
-uses `VoiceSelection:ResolvePlayer()` to select the configured narrator without
-requiring NPC model/family/gender readiness; it displays the player model and NPC
+uses `VoiceSelection:Resolve("npc")` for Male & Female when the NPC exists
+and `VoiceSelection:ResolvePlayer()` otherwise. It displays the player model and NPC
 name. Multiple Voices loads `"npc"` and calls `VoiceSelection:Resolve("npc", model)`:
 FileDataID selects the generated Voice Family and `UnitSex("npc")` selects gender.
 It never calls `UnitRace("npc")`. Failed NPC resolution uses the player's model
@@ -1778,8 +1783,11 @@ and steppers, retained selections, and scroll layout after reopening and `/reloa
 In Single Voice, try a mapped NPC, an unmapped NPC with a usable model, an item
 quest without an NPC, and Quest Log narration. Check portrait/name independently
 of voice with Split Text, including automatic narration with its
-configured delay. Clear Narrator Voice and confirm a graceful error without
-speech. Changing mode during playback should leave that session running.
+configured delay. In Male & Female, assign distinct voices and compare NPC
+dialogue with Quest Log, readable items and quests without a gendered NPC.
+Switch back to One Voice and confirm the shared selection was retained.
+Clear the required voice and confirm a graceful error without speech.
+Changing mode during playback should leave that session running.
 
 ### Narration diagnostics
 

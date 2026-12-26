@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6 — Forever and Retail
+
+See the [0.1.6 release notes](docs/releases/0.1.6.md) for the new Male & Female
+narrator option and fixes for Talking Head windows that could get stuck after a cinematic.
+
 ## 0.1.5 — Forever and Retail
 
 See the [0.1.5 release notes](docs/releases/0.1.5.md) for the optional

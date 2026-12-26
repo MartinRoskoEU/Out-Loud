@@ -36,6 +36,16 @@ function TalkingHead:Initialize()
     self.Initialized = true
 end
 
+local function ResetInterruptedPresentation(self)
+    local main = self.Frame.MainFrame
+    self.State, self.Transition = "Closed", nil
+    main.TalkingHeadsInAnim:SetScript("OnFinished", nil)
+    main.Close:SetScript("OnFinished", nil)
+    self:StopAnimations()
+    -- UIParent may be hidden while the child is still marked shown.
+    if self.Frame:IsShown() then self.Frame:Hide() end
+end
+
 function TalkingHead:GetPresentation(showPortrait)
     local view = self.Presentations[showPortrait]
     if view then return view end
@@ -99,6 +109,14 @@ function TalkingHead:GetPresentation(showPortrait)
     dialogText:SetShadowColor(0, 0, 0, 0)
 
     main.CloseButton:SetScript("OnClick", function()
+        if self.View ~= view then
+            frame:Hide()
+            return
+        end
+        -- A stale window or interrupted exit cannot rely on Close.OnFinished.
+        if self.State == "Closed" or self.State == "Closing" then
+            ResetInterruptedPresentation(self)
+        end
         OutLoud.Narration:Stop(nil, "Talking Head close")
     end)
 
@@ -189,11 +207,7 @@ function TalkingHead:GetPresentation(showPortrait)
         self:SetScrollInteractionEnabled(false)
         self:StopTextFlow(true)
         if self.State ~= "Closed" then
-            -- An external Hide must also invalidate an unfinished entrance.
-            self.State, self.Transition = "Closed", nil
-            main.TalkingHeadsInAnim:SetScript("OnFinished", nil)
-            main.Close:SetScript("OnFinished", nil)
-            self:StopAnimations()
+            ResetInterruptedPresentation(self)
             OutLoud.Narration:Stop(nil, "Talking Head hidden")
         end
     end)

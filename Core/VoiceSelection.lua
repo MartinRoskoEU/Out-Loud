@@ -114,8 +114,20 @@ function VoiceSelection:IsSingleVoiceMode()
     return OutLoud.Database:GetVoiceMode() == self.AssignmentModes.SINGLE
 end
 
-local function ResolveSingleVoice(info)
-    local voiceID = OutLoud.Database:GetSingleVoice()
+local function ResolveSingleVoice(info, narratorUnit)
+    if OutLoud.Database:GetNarratorByGender() then
+        info.sex = UnitSex(narratorUnit)
+        info.gender = GetGender(info.sex)
+        info.narratorSex = info.sex
+        if not info.gender and narratorUnit ~= "player" and UnitExists("player") then
+            info.narratorSex = UnitSex("player")
+        end
+        if not GetGender(info.narratorSex) then
+            info.reason = "unknown-sex"
+            return nil, info
+        end
+    end
+    local voiceID = OutLoud.Database:GetSingleVoice(info.narratorSex)
     if voiceID == nil then
         info.reason = "single-voice-not-set"
         return nil, info
@@ -138,7 +150,7 @@ function VoiceSelection:ResolvePlayer()
 
     info.name = UnitName("player")
     if self:IsSingleVoiceMode() then
-        return ResolveSingleVoice(info)
+        return ResolveSingleVoice(info, "player")
     end
     info.raceName, info.raceToken, info.raceID = UnitRace("player")
     info.sex = UnitSex("player")
@@ -195,23 +207,17 @@ function VoiceSelection:Resolve(unit, model)
     end
 
     info.name = UnitName(unit)
-    local singleVoice = self:IsSingleVoiceMode()
-    if not singleVoice then
-        info.sex = UnitSex(unit)
-        info.gender = GetGender(info.sex)
-    end
-
     info.modelFileID = model and model:GetModelFileID()
+    -- Single Voice displays the player portrait even when the NPC model is unavailable.
+    if self:IsSingleVoiceMode() then
+        return ResolveSingleVoice(info, unit)
+    end
+    info.sex = UnitSex(unit)
+    info.gender = GetGender(info.sex)
 
     if not info.modelFileID or info.modelFileID == 0 then
         info.reason = "model-unavailable"
         return nil, info
-    end
-
-    -- Model readiness still determines NPC presentation; family/gender do not
-    -- determine the voice in Single Voice mode.
-    if singleVoice then
-        return ResolveSingleVoice(info)
     end
 
     info.family = self:GetFamily(info.modelFileID)

@@ -184,6 +184,8 @@ function QuestIntegration:SpeakCurrentText(automatic)
     local voiceID, info
     if not UnitExists("questnpc") then
         info = { reason = "unit-unavailable" }
+    elseif singleVoice then
+        voiceID, info = OutLoud.VoiceSelection:Resolve("questnpc")
     elseif not self.Model then
         info = { reason = "model-unavailable" }
     else
@@ -197,6 +199,10 @@ function QuestIntegration:SpeakCurrentText(automatic)
             "Voice:", tostring(voiceID), "Reason:", info.reason or "resolved")
     end
 
+    if singleVoice and not IsUsableVoiceID(voiceID) and info.reason ~= "unit-unavailable" then
+        OutLoud:Error("Quest read stopped: narrator resolution failed:", info.reason or "invalid-voice")
+        return
+    end
     if not IsUsableVoiceID(voiceID) then
         OutLoud:Debug("NPC voice unavailable; falling back to player:", info.reason or "invalid-voice")
         speakerUnit = "player"

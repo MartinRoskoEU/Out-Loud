@@ -184,20 +184,39 @@ function Database:SetVoiceMode(mode)
     self.DB.voiceMode = NormalizeVoiceMode(mode)
 end
 
-function Database:GetSingleVoice()
-    if self:GetSingleVoiceAssignment() == self.SingleVoiceAssignments.CHARACTER
-        and self:HasCharacterSingleVoice() then
-        return ResolveVoice(self.CharacterDB, "singleVoice", false)
-    end
-    return ResolveVoice(self.DB, "singleVoice")
+function Database:GetNarratorByGender()
+    return self.DB.narratorByGender == true
 end
 
-function Database:SetSingleVoice(voiceID)
+function Database:SetNarratorByGender(enabled)
+    self.DB.narratorByGender = enabled == true
+end
+
+local narratorKeys = { [2] = "maleNarratorVoice", [3] = "femaleNarratorVoice" }
+
+local function NarratorKey(sex)
+    if sex == nil then return "singleVoice" end
+    return narratorKeys[sex]
+end
+
+function Database:GetSingleVoice(sex)
+    local key = NarratorKey(sex)
+    if not key then return nil end
+    if self:GetSingleVoiceAssignment() == self.SingleVoiceAssignments.CHARACTER
+        and self:HasCharacterSingleVoice(sex) then
+        return ResolveVoice(self.CharacterDB, key, false)
+    end
+    return ResolveVoice(self.DB, key)
+end
+
+function Database:SetSingleVoice(voiceID, sex)
+    local key = NarratorKey(sex)
+    if not key then return end
     if self:GetSingleVoiceAssignment() == self.SingleVoiceAssignments.CHARACTER then
         -- false is an explicit Not set override; nil means inherit global.
-        self.CharacterDB.singleVoice = CaptureVoice(voiceID) or false
+        self.CharacterDB[key] = CaptureVoice(voiceID) or false
     else
-        self.DB.singleVoice = CaptureVoice(voiceID)
+        self.DB[key] = CaptureVoice(voiceID)
     end
 end
 
@@ -210,6 +229,10 @@ function Database:RefreshVoiceAssignments()
     end
     ResolveVoice(self.DB, "singleVoice")
     ResolveVoice(self.CharacterDB, "singleVoice", false)
+    for _, key in pairs(narratorKeys) do
+        ResolveVoice(self.DB, key)
+        ResolveVoice(self.CharacterDB, key, false)
+    end
 end
 
 function Database:GetSingleVoiceAssignment()
@@ -220,12 +243,13 @@ function Database:SetSingleVoiceAssignment(assignment)
     self.DB.singleVoiceAssignment = NormalizeSingleVoiceAssignment(assignment)
 end
 
-function Database:HasCharacterSingleVoice()
-    return self.CharacterDB.singleVoice ~= nil
+function Database:HasCharacterSingleVoice(sex)
+    return self.CharacterDB[NarratorKey(sex)] ~= nil
 end
 
-function Database:ResetCharacterSingleVoice()
-    self.CharacterDB.singleVoice = nil
+function Database:ResetCharacterSingleVoice(sex)
+    local key = NarratorKey(sex)
+    if key then self.CharacterDB[key] = nil end
 end
 
 function Database:GetAutoPlay(source)

@@ -62,11 +62,14 @@ also closes when narration ends, and the loading spinner clears when owned playb
 
 ## How Voice Selection Works
 
-**Single Voice** uses the selected Narrator Voice for NPC, player, automatic,
-and Quest Log narration. Talking Head shows the quest title for quest sources
-and the NPC name for gossip. An unset narrator voice stops narration with an
-error. Quest Log shows the quest title in either voice mode, and readable items
-show the item title. When portraits are enabled, Single Voice, Quest Log and
+**Single Voice** offers two choices under **Narrator Voice**. **One Voice**
+uses a shared narrator. **Male & Female** uses the NPC's gender for quest
+dialogue and gossip. When the NPC is absent or its gender is unknown, it uses
+your character's gender, just as it does for the Quest Log and readable items.
+If the required gender remains unknown or its voice is unset, narration stops
+with an error. Talking Head shows the quest title for quest sources
+and the NPC name for gossip. Quest Log shows the quest title in either voice mode,
+and readable items show the item title. When portraits are enabled, Single Voice, Quest Log and
 readable items use the player model.
 
 **Multiple Voices** is the default and preserves the existing resolution and
@@ -94,15 +97,15 @@ For example, the two Skyborne model IDs in the Forever mapping both use
 ## Voice Configuration
 
 The **Voices** section selects **Single Voice** or **Multiple Voices**.
-The Narrator Voice selector and the existing family rows remain visible. Only the
+The Narrator Voice controls and the existing family rows remain visible. Only the
 active mode's selectors can be used; the other controls appear disabled.
 Switching modes preserves both sets of assignments and leaves current playback running.
 
 In Single Voice mode, **Voice Assignment** chooses **All Characters** (default)
-or **Per Character**, using the same Narrator Voice selector. Characters without
-an override inherit the global voice, including later global changes.
-**Reset to Global** removes only the current character's override. Switching
-assignment modes preserves both selections. Forever and Retail save these settings
+or **Per Character**. Each narrator voice inherits its global setting until you
+override it. **Reset to Global** removes only the current character's override
+for that row. Switching between One Voice and Male & Female preserves all
+selections. Forever and Retail save these settings
 separately. Choosing **Not set** creates an empty personal override; use
 **Reset to Global** to resume inheritance.
 
@@ -160,10 +163,10 @@ requests without restarting current playback.
 
 ## Project Status
 
-Both client builds are at version 0.1.5 and are independently versioned. Forever
+Both client builds are at version 0.1.6 and are independently versioned. Forever
 targets 1.60.1 and Retail targets 12.1.7. Both clients use the same Talking Head
-assets, top anchor, and offset. See the [0.1.5 release notes](docs/releases/0.1.5.md)
-for verification details.
+assets, top anchor, and offset. See the [0.1.6 release notes](docs/releases/0.1.6.md)
+for narrator options and Talking Head fixes.
 
 The mappings, saved voice configuration, voice resolver, Talking Head UI, TTS
 controller, manual QuestFrame, Quest Log and GossipFrame narration, and optional automatic

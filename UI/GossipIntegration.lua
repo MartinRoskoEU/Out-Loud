@@ -125,7 +125,11 @@ function GossipIntegration:SpeakCurrentText(automatic)
     local speakerUnit = "player"
     local voiceID, info
     if selection:IsSingleVoiceMode() then
-        voiceID, info = selection:ResolvePlayer()
+        if npcExists and OutLoud.Database:GetNarratorByGender() then
+            voiceID, info = selection:Resolve("npc")
+        else
+            voiceID, info = selection:ResolvePlayer()
+        end
     else
         if npcExists then
             local model = OutLoud.NPCInspection:LoadUnit("npc")

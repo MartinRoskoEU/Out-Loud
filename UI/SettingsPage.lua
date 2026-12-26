@@ -214,7 +214,7 @@ function SettingsPage:CreateVoiceAssignmentSection()
     local previous = header
     for _, option in ipairs({
         { mode = modes.SINGLE, label = "Single Voice", key = "SingleVoice",
-            description = "Use one selected voice for all narration, regardless of the speaker's family or gender." },
+            description = "Use one voice for all narration or choose male and female voices independent of race." },
         { mode = modes.RACE_GENDER, label = "Multiple Voices", key = "RaceGender",
             description = "Assign different voices based on the speaker's family and gender." },
     }) do
@@ -269,39 +269,69 @@ function SettingsPage:CreateVoiceAssignmentSection()
         previousAssignment = button
     end
 
-    local label = self.Content:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    label:SetPoint("TOPLEFT", self.AllCharactersButton, "BOTTOMLEFT", 0, -18)
-    label:SetText("Narrator Voice")
-    local combo = OutLoud.Classes.ComboBox:New(self.Content, VOICES_LAYOUT.voiceControlWidth)
-    combo.Frame:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -8)
-    combo:Setup(self:GetVoiceOptions(), function()
-        return OutLoud.Database:GetSingleVoice()
-    end, function(voiceID)
-        OutLoud.Database:SetSingleVoice(voiceID)
-        self:RefreshVoiceAssignment()
-    end)
+    self.NarratorVoiceLabel = self.Content:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    self.NarratorVoiceLabel:SetPoint("TOPLEFT", self.AllCharactersButton, "BOTTOMLEFT", 0, -18)
+    self.NarratorVoiceLabel:SetText("Narrator Voice")
+    self.NarratorModes = {}
+    for _, option in ipairs({
+        { label = "One Voice", byGender = false },
+        { label = "Male & Female", byGender = true },
+    }) do
+        local byGender = option.byGender
+        local button = CreateFrame("CheckButton", nil, self.Content, "UIRadioButtonTemplate")
+        button:SetPoint("TOPLEFT", self.NarratorVoiceLabel, "BOTTOMLEFT", byGender and 165 or 0, -8)
+        button.text:SetText(option.label)
+        button:SetScript("OnClick", function()
+            if not OutLoud.VoiceSelection:IsSingleVoiceMode() then return end
+            OutLoud.Database:SetNarratorByGender(byGender)
+            self:RefreshVoiceAssignment()
+            self:UpdateScrollLayout()
+        end)
+        self.NarratorModes[byGender] = button
+    end
 
-    local reset = CreateFrame("Button", nil, self.Content, "UIPanelButtonTemplate")
-    reset:SetSize(120, 22)
-    reset:SetPoint("LEFT", combo.Frame, "RIGHT", 12, 0)
-    reset:SetText("Reset to Global")
-    reset:SetScript("OnClick", function()
-        if not OutLoud.VoiceSelection:IsSingleVoiceMode()
-            or OutLoud.Database:GetSingleVoiceAssignment() ~= assignments.CHARACTER then return end
-        OutLoud.Database:ResetCharacterSingleVoice()
-        self:RefreshVoiceAssignment()
-    end)
-    self.NarratorVoiceResetButton = reset
+    self.NarratorRows = {}
+    local anchor = self.NarratorModes[false]
+    local genders = OutLoud.VoiceSelection.Genders
+    for _, option in ipairs({
+        { label = "Shared Narrator" },
+        { label = "Male Narrator", sex = genders.MALE },
+        { label = "Female Narrator", sex = genders.FEMALE },
+    }) do
+        local sex = option.sex
+        local label = self.Content:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        label:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -18)
+        label:SetText(option.label)
+        local combo = OutLoud.Classes.ComboBox:New(self.Content, VOICES_LAYOUT.voiceControlWidth)
+        combo.Frame:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -8)
+        combo:Setup(self:GetVoiceOptions(), function()
+            return OutLoud.Database:GetSingleVoice(sex)
+        end, function(voiceID)
+            OutLoud.Database:SetSingleVoice(voiceID, sex)
+            self:RefreshVoiceAssignment()
+        end)
+
+        local reset = CreateFrame("Button", nil, self.Content, "UIPanelButtonTemplate")
+        reset:SetSize(120, 22)
+        reset:SetPoint("LEFT", combo.Frame, "RIGHT", 12, 0)
+        reset:SetText("Reset to Global")
+        reset:SetScript("OnClick", function()
+            if not OutLoud.VoiceSelection:IsSingleVoiceMode()
+                or OutLoud.Database:GetSingleVoiceAssignment() ~= assignments.CHARACTER then return end
+            OutLoud.Database:ResetCharacterSingleVoice(sex)
+            self:RefreshVoiceAssignment()
+        end)
+        table.insert(self.NarratorRows, { sex = sex, label = label, combo = combo, reset = reset })
+        if sex then anchor = combo.Frame end
+    end
 
     local description = self.Content:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    description:SetPoint("TOPLEFT", combo.Frame, "BOTTOMLEFT", 0, -8)
+    description:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
     description:SetWidth(620)
     description:SetJustifyH("LEFT")
     description:SetJustifyV("TOP")
     description:SetWordWrap(true)
-    description:SetText("Select the narrator voice. Per Character uses the global voice until you choose an override. Reset to Global restores inheritance.")
-    self.SingleVoiceComboBox = combo
-    self.NarratorVoiceLabel = label
+    description:SetText("Male & Female uses the NPC's gender for quest dialogue and gossip. If it is unknown, or when reading the Quest Log or an item, it uses your character's gender. Reset to Global restores one voice for this character.")
     self.NarratorVoiceDescription = description
 
     self.RaceGenderButton:ClearAllPoints()
@@ -309,7 +339,7 @@ function SettingsPage:CreateVoiceAssignmentSection()
 end
 
 function SettingsPage:RefreshVoiceAssignment()
-    if not self.SingleVoiceComboBox then return end
+    if not self.NarratorRows then return end
     local single = OutLoud.VoiceSelection:IsSingleVoiceMode()
     self.SingleVoiceButton:SetChecked(single)
     self.RaceGenderButton:SetChecked(not single)
@@ -322,10 +352,27 @@ function SettingsPage:RefreshVoiceAssignment()
         button.text:SetFontObject(single and GameFontNormal or GameFontDisable)
     end
     self.NarratorAssignmentLabel:SetFontObject(single and GameFontNormal or GameFontDisable)
-    self.NarratorVoiceResetButton:SetEnabled(single and character and OutLoud.Database:HasCharacterSingleVoice())
-    self.SingleVoiceComboBox:SetEnabled(single)
-    self.SingleVoiceComboBox:Refresh()
     self.NarratorVoiceLabel:SetFontObject(single and GameFontNormal or GameFontDisable)
+    local byGender = OutLoud.Database:GetNarratorByGender()
+    for mode, button in pairs(self.NarratorModes) do
+        button:SetChecked(mode == byGender)
+        button:SetEnabled(single)
+        button.text:SetFontObject(single and GameFontNormal or GameFontDisable)
+    end
+    local lastVoice
+    for _, row in ipairs(self.NarratorRows) do
+        local visible = (row.sex ~= nil) == byGender
+        row.label:SetShown(visible)
+        row.combo.Frame:SetShown(visible)
+        row.reset:SetShown(visible)
+        if visible then lastVoice = row.combo.Frame end
+        row.reset:SetEnabled(visible and single and character and OutLoud.Database:HasCharacterSingleVoice(row.sex))
+        row.combo:SetEnabled(visible and single)
+        row.combo:Refresh()
+        row.label:SetFontObject(single and GameFontNormal or GameFontDisable)
+    end
+    self.NarratorVoiceDescription:ClearAllPoints()
+    self.NarratorVoiceDescription:SetPoint("TOPLEFT", lastVoice, "BOTTOMLEFT", 0, -8)
     self.NarratorVoiceDescription:SetFontObject(single and GameFontHighlightSmall or GameFontDisableSmall)
     for _, row in ipairs(self.VoiceRows or {}) do
         row:SetEnabled(not single)
